@@ -1,3 +1,5 @@
+import type { SpotifyHistoryDataset } from './spotify';
+
 export type PlatformId =
   | 'spotify'
   | 'samsung-health'
@@ -134,4 +136,6 @@ export interface WrappedReport {
   monthlyMetricLabel: string;
   weekdayActivity: WeekdayPoint[];
   slides: StorySlideData[];
+  /** Full raw history dataset for platforms supporting multi-view history exploration */
+  spotifyDataset?: SpotifyHistoryDataset;
 }
