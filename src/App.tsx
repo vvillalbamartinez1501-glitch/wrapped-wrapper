@@ -19,7 +19,7 @@ export function App() {
   const handleReportReady = (report: WrappedReport) => {
     setSelectedPlatform(null);
     setActiveReport(report);
-    setViewMode('stories');
+    setViewMode(report.spotifyDataset ? 'dashboard' : 'stories');
   };
 
   const handleGoHome = () => {

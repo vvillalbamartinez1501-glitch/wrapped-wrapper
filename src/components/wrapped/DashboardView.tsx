@@ -11,7 +11,7 @@ import {
   Sparkles,
   Upload,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Area,
   AreaChart,
@@ -49,7 +49,11 @@ export function DashboardView({
   const [isExporting, setIsExporting] = useState(false);
   const [spotifyTab, setSpotifyTab] = useState<
     'wrapped' | 'summary' | 'explorer' | 'account'
-  >('wrapped');
+  >(report.spotifyDataset ? 'summary' : 'wrapped');
+
+  useEffect(() => {
+    setSpotifyTab(report.spotifyDataset ? 'summary' : 'wrapped');
+  }, [report]);
 
   const handleDownloadImage = async () => {
     if (!exportCardRef.current || isExporting) return;
