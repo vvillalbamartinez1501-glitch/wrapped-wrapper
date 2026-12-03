@@ -26,6 +26,9 @@ import {
 } from 'recharts';
 import type { PlatformConfig, WrappedReport } from '../../types/platform';
 import { PlatformIcon } from '../PlatformIcon';
+import { SpotifyAccountView } from '../spotify/SpotifyAccountView';
+import { SpotifyExplorerView } from '../spotify/SpotifyExplorerView';
+import { SpotifySummaryView } from '../spotify/SpotifySummaryView';
 
 interface DashboardViewProps {
   report: WrappedReport;
@@ -44,6 +47,9 @@ export function DashboardView({
 }: DashboardViewProps) {
   const exportCardRef = useRef<HTMLDivElement | null>(null);
   const [isExporting, setIsExporting] = useState(false);
+  const [spotifyTab, setSpotifyTab] = useState<
+    'wrapped' | 'summary' | 'explorer' | 'account'
+  >('wrapped');
 
   const handleDownloadImage = async () => {
     if (!exportCardRef.current || isExporting) return;
@@ -146,6 +152,46 @@ export function DashboardView({
         </div>
       </div>
 
+      {report.spotifyDataset && (
+        <nav
+          aria-label="Vistas de datos de Spotify"
+          className="flex flex-wrap gap-2 rounded-2xl border border-white/10 bg-zinc-900/60 p-2"
+        >
+          {([
+            ['wrapped', 'Wrapped'],
+            ['summary', 'Resumen completo'],
+            ['explorer', 'Buscar y explorar'],
+            ['account', 'Cuenta y extras'],
+          ] as const).map(([tab, label]) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setSpotifyTab(tab)}
+              className={`rounded-xl px-4 py-2 text-xs font-semibold transition ${
+                spotifyTab === tab
+                  ? 'text-black'
+                  : 'text-zinc-300 hover:bg-white/10 hover:text-white'
+              }`}
+              style={
+                spotifyTab === tab
+                  ? { backgroundColor: platform.theme.primary }
+                  : undefined
+              }
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+      )}
+
+      {report.spotifyDataset && spotifyTab === 'summary' ? (
+        <SpotifySummaryView dataset={report.spotifyDataset} />
+      ) : report.spotifyDataset && spotifyTab === 'explorer' ? (
+        <SpotifyExplorerView dataset={report.spotifyDataset} />
+      ) : report.spotifyDataset && spotifyTab === 'account' ? (
+        <SpotifyAccountView dataset={report.spotifyDataset} />
+      ) : (
+        <>
       {/* KPI Metrics Grid */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {report.metrics.map((metric, idx) => (
@@ -684,6 +730,8 @@ export function DashboardView({
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }
