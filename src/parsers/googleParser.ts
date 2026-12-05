@@ -450,48 +450,4 @@ export const googleParser: PlatformParser = {
     return report;
   },
 
-  async generateDemoReport(onProgress): Promise<WrappedReport> {
-    onProgress?.(20, 'Creando una muestra de actividad de Google...');
-    const now = Date.now();
-    const records: GoogleActivityRecord[] = Array.from({ length: 180 }, (_, index) => {
-      const type: GoogleActivityType = index % 4 === 0
-        ? 'chrome-visit'
-        : index % 5 === 0
-          ? 'youtube-music'
-          : index % 7 === 0
-            ? 'google-search'
-            : 'youtube-watch';
-      const timestamp = now - (180 - index) * 3_600_000;
-      const domain = type === 'chrome-visit' ? ['wikipedia.org', 'github.com', 'example.com'][index % 3] : undefined;
-      return {
-        id: `google-demo-${index}`,
-        timestamp,
-        type,
-        title: type === 'chrome-visit'
-          ? `Página visitada ${index % 9 + 1}`
-          : type === 'google-search'
-            ? `Búsqueda de ejemplo ${index % 12 + 1}`
-            : `Vídeo de ejemplo ${index % 14 + 1}`,
-        creator: type === 'youtube-watch' ? `Canal ${index % 6 + 1}` : undefined,
-        url: domain ? `https://${domain}/` : undefined,
-        domain,
-        sourceFile: 'takeout-demo.zip',
-      };
-    });
-    const dataset: GoogleTakeoutDataset = {
-      isDemo: true,
-      sourceFileNames: ['takeout-demo-youtube.zip', 'takeout-demo-chrome.zip'],
-      records,
-      archiveFiles: [
-        { name: 'YouTube and YouTube Music/history/watch-history.json', category: 'YouTube y YouTube Music', supported: true, recordsImported: 135 },
-        { name: 'Chrome/BrowserHistory.json', category: 'Chrome', supported: true, recordsImported: 45 },
-        { name: 'My Activity/Search/MyActivity.html', category: 'Búsqueda', supported: true, recordsImported: 0 },
-      ],
-      unsupportedFiles: 12,
-    };
-    await new Promise((resolve) => setTimeout(resolve, 120));
-    const report = buildReport(dataset);
-    onProgress?.(100, '¡Demo de Google lista!');
-    return report;
-  },
 };

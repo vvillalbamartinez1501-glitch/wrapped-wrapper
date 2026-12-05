@@ -195,9 +195,7 @@ export function buildWrappedReportFromDataset(
   const slides: StorySlideData[] = [
     {
       id: 'intro',
-      kicker: dataset.isDemo
-        ? 'SPOTIFY WRAPPED • MODO DEMO'
-        : `TU WRAPPED LOCAL • ${stats.periodLabel.toUpperCase()}`,
+      kicker: `TU WRAPPED LOCAL • ${stats.periodLabel.toUpperCase()}`,
       headline: 'Tu banda sonora cobra vida.',
       description: `Analizamos ${stats.totals.validPlays.toLocaleString(
         'es-ES',

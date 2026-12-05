@@ -4,7 +4,6 @@ import {
   ChevronDown,
   FileUp,
   HelpCircle,
-  Play,
   ShieldCheck,
   Sparkles,
   UploadCloud,
@@ -79,33 +78,6 @@ export function UploadModal({
         err instanceof Error
           ? err.message
           : 'No pudimos leer el archivo. Verifica que el formato sea correcto.',
-      );
-    }
-  };
-
-  const handleRunDemo = async () => {
-    if (!platform) return;
-    const parser = getPlatformParser(platform.id);
-    if (!parser) return;
-
-    setErrorMsg(null);
-    setIsProcessing(true);
-    setProgress(10);
-    setStatusText('Preparando datos de ejemplo...');
-
-    try {
-      const report = await parser.generateDemoReport((pct, text) => {
-        setProgress(pct);
-        setStatusText(text);
-      });
-      setTimeout(() => {
-        resetLocalState();
-        onReportReady(report);
-      }, 220);
-    } catch (err) {
-      setIsProcessing(false);
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Error generando la demo.',
       );
     }
   };
@@ -286,29 +258,6 @@ export function UploadModal({
                     </div>
                   )}
 
-                  {/* Demo CTA */}
-                  {!isProcessing && (
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-white/10 bg-zinc-900/70 p-4">
-                      <div>
-                        <p className="text-sm font-semibold text-white">
-                          ¿No tienes tu archivo a mano?
-                        </p>
-                        <p className="text-xs text-zinc-400">
-                          Explora el Wrapped completo con un historial simulado
-                          realista.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleRunDemo}
-                        className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold text-black shadow-lg transition hover:brightness-110 active:scale-[0.98]"
-                        style={{ backgroundColor: platform.theme.primary }}
-                      >
-                        <Play className="h-3.5 w-3.5 fill-current" />
-                        Probar con datos de ejemplo (Demo)
-                      </button>
-                    </div>
-                  )}
                 </>
               ) : (
                 <div className="rounded-2xl border border-white/10 bg-zinc-900/60 p-6 text-center">

@@ -326,44 +326,4 @@ export const samsungHealthParser: PlatformParser = {
     onProgress?.(100, '¡Tus datos de Samsung Health están listos!');
     return report;
   },
-  async generateDemoReport(onProgress): Promise<WrappedReport> {
-    onProgress?.(20, 'Creando una muestra de actividad y descanso...');
-    const records: SamsungHealthRecord[] = [];
-    const today = new Date();
-    for (let day = 119; day >= 0; day -= 1) {
-      const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - day, 8);
-      const timestamp = date.getTime();
-      const steps = 4500 + Math.round(4200 * (0.5 + 0.5 * Math.sin(day / 8)));
-      const sleepHours = 5.5 + 2.2 * (0.5 + 0.5 * Math.cos(day / 11));
-      records.push(
-        makeRecord('steps', steps, timestamp, 'samsung-health-demo.zip', day),
-        makeRecord('sleep_hours', Number(sleepHours.toFixed(1)), timestamp, 'samsung-health-demo.zip', day),
-        makeRecord('heart_rate', 58 + (day % 15), timestamp, 'samsung-health-demo.zip', day),
-      );
-      if (day % 2 === 0) {
-        records.push(
-          makeRecord(
-            'activity_minutes',
-            20 + (day % 47),
-            timestamp,
-            'samsung-health-demo.zip',
-            day,
-            day % 4 === 0 ? 'Correr' : 'Caminar',
-          ),
-        );
-      }
-    }
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    const dataset: SamsungHealthDataset = {
-      isDemo: true,
-      sourceFileNames: ['samsung-health-demo.zip'],
-      records: records.sort((a, b) => a.timestamp - b.timestamp),
-      unsupportedFiles: 0,
-      skippedRows: 0,
-    };
-    onProgress?.(90, 'Calculando tendencias y correlaciones...');
-    const report = buildReport(dataset);
-    onProgress?.(100, '¡Demo de Samsung Health lista!');
-    return report;
-  },
 };

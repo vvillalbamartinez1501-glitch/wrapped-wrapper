@@ -207,7 +207,6 @@ export function StoriesPlayer({
               </p>
               <p className="text-[11px] text-zinc-400">
                 {report.dateRangeLabel}
-                {report.isDemo ? ' • Demo' : ''}
               </p>
             </div>
           </div>

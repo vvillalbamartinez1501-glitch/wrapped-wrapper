@@ -272,11 +272,6 @@ export function DiscordDashboardView({
               <h1 className="font-display text-2xl font-bold text-white">
                 Tu vida en Discord
               </h1>
-              {dataset.isDemo && (
-                <span className="rounded-full border border-amber-400/30 bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-300">
-                  Datos de ejemplo
-                </span>
-              )}
             </div>
             <p className="mt-1 text-xs text-zinc-400">
               {dataset.messages.length.toLocaleString('es-ES')} mensajes ·{' '}

@@ -14,5 +14,4 @@ export interface PlatformParser {
     onProgress?: ParseProgressCallback,
     options?: ParseOptions,
   ) => Promise<WrappedReport>;
-  generateDemoReport: (onProgress?: ParseProgressCallback) => Promise<WrappedReport>;
 }

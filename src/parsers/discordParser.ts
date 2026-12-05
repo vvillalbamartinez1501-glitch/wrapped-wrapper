@@ -494,46 +494,4 @@ export const discordParser: PlatformParser = {
     return report;
   },
 
-  async generateDemoReport(onProgress): Promise<WrappedReport> {
-    onProgress?.(20, 'Creando una muestra de conversaciones...');
-    const now = Date.now();
-    const names = ['#general', '#memes', 'Alex', 'Grupo de amigos'];
-    const messages: DiscordMessage[] = Array.from({ length: 240 }, (_, index) => {
-      const timestamp = now - (240 - index) * 3_600_000;
-      const channelIndex = index % names.length;
-      const channelKind: DiscordChannelKind = channelIndex < 2 ? 'server' : channelIndex === 2 ? 'dm' : 'group-dm';
-      return {
-        id: `demo-${index}`,
-        timestamp,
-        channelId: `demo-channel-${channelIndex}`,
-        channelName: names[channelIndex],
-        channelKind,
-        serverName: channelKind === 'server' ? 'Servidor de ejemplo' : undefined,
-        authorName: 'Tú',
-        channelParticipants: channelKind === 'dm' ? ['Alex'] : channelKind === 'group-dm' ? ['Alex', 'Sam'] : [],
-        content: ['¡Qué tal!', 'Nos vemos luego 👋', 'Buen plan', '😂'][index % 4],
-        attachmentCount: index % 17 === 0 ? 1 : 0,
-        reactionCount: index % 9 === 0 ? 1 : 0,
-        reactionEmojis: index % 9 === 0 ? [{ name: '😂', count: 1 }] : [],
-      };
-    });
-    const dataset: DiscordHistoryDataset = {
-      isDemo: true,
-      sourceFileNames: ['discord-demo.zip'],
-      messages,
-      channels: buildChannels(messages),
-      profile: [{ label: 'Nombre de usuario', value: 'Demo' }],
-      archiveFiles: [
-        { name: 'messages/index.json', category: 'Mensajes' },
-        { name: 'account/user.json', category: 'Cuenta' },
-      ],
-      unsupportedFiles: 0,
-    };
-    onProgress?.(75, 'Calculando mensajes, canales y actividad...');
-    await new Promise((resolve) => setTimeout(resolve, 120));
-    const report = buildReport(dataset);
-    report.discordDataset = dataset;
-    onProgress?.(100, '¡Demo de Discord lista!');
-    return report;
-  },
 };

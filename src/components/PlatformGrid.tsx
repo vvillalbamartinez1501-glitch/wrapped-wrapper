@@ -20,8 +20,7 @@ export function PlatformGrid({
             Elige una fuente de datos
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Haz clic en cualquier plataforma para subir tu exportación o probar
-            con una demo interactiva.
+            Haz clic en cualquier plataforma para subir tu exportación.
           </p>
         </div>
       </div>

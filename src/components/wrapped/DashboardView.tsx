@@ -127,11 +127,6 @@ export function DashboardView({
               <h1 className="font-display text-2xl font-bold text-white">
                 {platform.name} Wrapped
               </h1>
-              {report.isDemo && (
-                <span className="rounded-full border border-amber-400/30 bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-300">
-                  Datos Demo
-                </span>
-              )}
             </div>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
               <span className="inline-flex items-center gap-1">
