@@ -57,15 +57,22 @@ function formatDate(timestamp: number): string {
 
 function channelLabel(channel: DiscordChannel): string {
   if (channel.kind === 'server' && channel.serverName) {
-    return `${channel.serverName} / #${channel.name}`;
+    const channelName = channel.name.startsWith('#')
+      ? channel.name
+      : `#${channel.name}`;
+    return `${channel.serverName} / ${channelName}`;
   }
   return channel.name;
 }
 
 function messageChannelLabel(message: DiscordMessage): string {
-  return message.channelKind === 'server' && message.serverName
-    ? `${message.serverName} / #${message.channelName}`
-    : message.channelName;
+  if (message.channelKind !== 'server' || !message.serverName) {
+    return message.channelName;
+  }
+  const channelName = message.channelName.startsWith('#')
+    ? message.channelName
+    : `#${message.channelName}`;
+  return `${message.serverName} / ${channelName}`;
 }
 
 function makeCsv(messages: DiscordMessage[]): string {
@@ -201,7 +208,7 @@ export function DiscordDashboardView({
     const counts = new Map<string, number>();
     for (const message of selectedMessages) {
       for (const emoji of message.reactionEmojis) {
-        counts.set(emoji, (counts.get(emoji) ?? 0) + 1);
+        counts.set(emoji.name, (counts.get(emoji.name) ?? 0) + emoji.count);
       }
     }
     return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
@@ -558,7 +565,7 @@ export function DiscordDashboardView({
                   <p className="mt-2 text-[11px] text-zinc-500">
                     {message.attachmentCount > 0 && `${message.attachmentCount} adjunto${message.attachmentCount > 1 ? 's' : ''}`}
                     {message.attachmentCount > 0 && message.reactionCount > 0 && ' · '}
-                    {message.reactionCount > 0 && `${message.reactionCount} reacción${message.reactionCount > 1 ? 'es' : ''}`}
+                    {message.reactionCount > 0 && `${message.reactionCount} ${message.reactionCount > 1 ? 'reacciones' : 'reacción'}`}
                   </p>
                 )}
               </article>
@@ -601,7 +608,7 @@ export function DiscordDashboardView({
               <h2 className="font-display text-lg font-bold text-white">Contenido del archivo</h2>
             </div>
             <p className="mt-1 text-xs text-zinc-400">
-              {dataset.archiveFiles.length} archivos detectados · {dataset.unsupportedFiles} archivos no JSON no procesados.
+              {dataset.archiveFiles.length} archivos detectados · {dataset.unsupportedFiles} archivos no compatibles.
               Los archivos fuera de los formatos admitidos se contabilizan, pero no se abren.
             </p>
             <div className="mt-4 max-h-[28rem] space-y-2 overflow-auto">

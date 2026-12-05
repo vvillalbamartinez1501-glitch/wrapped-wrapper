@@ -100,10 +100,12 @@ function participantNames(value: unknown): string[] {
   });
 }
 
-function getReactionDetails(value: unknown): { count: number; emojis: string[] } {
+function getReactionDetails(
+  value: unknown,
+): { count: number; emojis: Array<{ name: string; count: number }> } {
   if (!Array.isArray(value)) return { count: 0, emojis: [] };
   let count = 0;
-  const emojis = new Set<string>();
+  const emojis = new Map<string, number>();
   for (const reaction of value) {
     if (!isRecord(reaction)) {
       count += 1;
@@ -117,9 +119,18 @@ function getReactionDetails(value: unknown): { count: number; emojis: string[] }
     const emojiName = isRecord(emoji)
       ? readString(firstValue(emoji, ['name', 'Name']))
       : readString(emoji);
-    if (emojiName) emojis.add(emojiName);
+    if (emojiName) {
+      emojis.set(emojiName, (emojis.get(emojiName) ?? 0) +
+        (typeof rawCount === 'number' && Number.isFinite(rawCount) ? rawCount : 1));
+    }
   }
-  return { count, emojis: [...emojis] };
+  return {
+    count,
+    emojis: [...emojis].map(([name, reactionCount]) => ({
+      name,
+      count: reactionCount,
+    })),
+  };
 }
 
 function channelIdFromPath(path: string): string {
@@ -219,6 +230,7 @@ function extractMessages(
         channelKind: channelMetadata.kind,
         serverName: channelMetadata.serverName,
         authorName,
+        channelParticipants: channelMetadata.participants,
         content: typeof rawContent === 'string' ? rawContent : '',
         attachmentCount: Array.isArray(attachments) ? attachments.length : 0,
         reactionCount: reactionDetails.count,
@@ -277,8 +289,10 @@ function buildChannels(messages: DiscordMessage[]): DiscordChannel[] {
       existing.messageCount += 1;
       existing.firstMessageAt = Math.min(existing.firstMessageAt, message.timestamp);
       existing.lastMessageAt = Math.max(existing.lastMessageAt, message.timestamp);
-      if (message.authorName && !existing.participants.includes(message.authorName)) {
-        existing.participants.push(message.authorName);
+      for (const participant of message.channelParticipants) {
+        if (!existing.participants.includes(participant)) {
+          existing.participants.push(participant);
+        }
       }
       continue;
     }
@@ -290,7 +304,7 @@ function buildChannels(messages: DiscordMessage[]): DiscordChannel[] {
       messageCount: 1,
       firstMessageAt: message.timestamp,
       lastMessageAt: message.timestamp,
-      participants: message.authorName ? [message.authorName] : [],
+      participants: [...message.channelParticipants],
     });
   }
   return [...channels.values()].sort((a, b) => b.messageCount - a.messageCount);
@@ -496,10 +510,11 @@ export const discordParser: PlatformParser = {
         channelKind,
         serverName: channelKind === 'server' ? 'Servidor de ejemplo' : undefined,
         authorName: 'Tú',
+        channelParticipants: channelKind === 'dm' ? ['Alex'] : channelKind === 'group-dm' ? ['Alex', 'Sam'] : [],
         content: ['¡Qué tal!', 'Nos vemos luego 👋', 'Buen plan', '😂'][index % 4],
         attachmentCount: index % 17 === 0 ? 1 : 0,
         reactionCount: index % 9 === 0 ? 1 : 0,
-        reactionEmojis: index % 9 === 0 ? ['😂'] : [],
+        reactionEmojis: index % 9 === 0 ? [{ name: '😂', count: 1 }] : [],
       };
     });
     const dataset: DiscordHistoryDataset = {

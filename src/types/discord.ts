@@ -8,10 +8,11 @@ export interface DiscordMessage {
   channelKind: DiscordChannelKind;
   serverName?: string;
   authorName?: string;
+  channelParticipants: string[];
   content: string;
   attachmentCount: number;
   reactionCount: number;
-  reactionEmojis: string[];
+  reactionEmojis: Array<{ name: string; count: number }>;
 }
 
 export interface DiscordChannel {
