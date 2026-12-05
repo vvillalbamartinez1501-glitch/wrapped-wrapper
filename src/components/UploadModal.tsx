@@ -259,22 +259,21 @@ export function UploadModal({
                         Arrastra aquí tu archivo o haz clic para seleccionarlo
                       </p>
                       <p className="mt-1.5 text-xs text-zinc-400">
-                        Acepta{' '}
+                        Acepta los archivos de datos de {platform.name} en
+                        formato{' '}
                         <span className="font-mono text-zinc-300">
-                          StreamingHistory_music_*.json
+                          {platform.acceptedExtensions.join(', ')}
                         </span>
-                        ,{' '}
-                        <span className="font-mono text-zinc-300">
-                          endsong_*.json
-                        </span>{' '}
-                        o tu{' '}
-                        <span className="font-mono text-zinc-300">.zip</span>{' '}
-                        completo
+                        .
                       </p>
 
                       <div className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-black/40 px-3 py-1 text-[11px] text-zinc-400">
                         <FileUp className="h-3.5 w-3.5 text-emerald-400" />
-                        Puedes seleccionar varios archivos JSON a la vez
+                        {platform.id === 'spotify'
+                          ? 'Puedes seleccionar varios archivos JSON a la vez'
+                          : platform.id === 'google'
+                            ? 'Puedes seleccionar varios ZIP de Takeout separados a la vez'
+                          : 'El archivo se analiza localmente en tu navegador'}
                       </div>
                     </div>
                   )}

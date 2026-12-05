@@ -1,9 +1,13 @@
 import type { SpotifyHistoryDataset } from './spotify';
+import type { DiscordHistoryDataset } from './discord';
+import type { SamsungHealthDataset } from './samsungHealth';
+import type { GoogleTakeoutDataset } from './google';
 
 export type PlatformId =
   | 'spotify'
   | 'samsung-health'
   | 'discord'
+  | 'google'
   | 'youtube'
   | 'messaging'
   | 'custom';
@@ -138,4 +142,7 @@ export interface WrappedReport {
   slides: StorySlideData[];
   /** Full raw history dataset for platforms supporting multi-view history exploration */
   spotifyDataset?: SpotifyHistoryDataset;
+  discordDataset?: DiscordHistoryDataset;
+  samsungHealthDataset?: SamsungHealthDataset;
+  googleDataset?: GoogleTakeoutDataset;
 }

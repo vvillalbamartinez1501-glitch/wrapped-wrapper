@@ -29,6 +29,9 @@ import { PlatformIcon } from '../PlatformIcon';
 import { SpotifyAccountView } from '../spotify/SpotifyAccountView';
 import { SpotifyExplorerView } from '../spotify/SpotifyExplorerView';
 import { SpotifySummaryView } from '../spotify/SpotifySummaryView';
+import { DiscordDashboardView } from '../discord/DiscordDashboardView';
+import { SamsungHealthDashboardView } from '../samsung-health/SamsungHealthDashboardView';
+import { GoogleDashboardView } from '../google/GoogleDashboardView';
 
 interface DashboardViewProps {
   report: WrappedReport;
@@ -74,6 +77,39 @@ export function DashboardView({
       setIsExporting(false);
     }
   };
+
+  if (report.discordDataset) {
+    return (
+      <DiscordDashboardView
+        dataset={report.discordDataset}
+        platform={platform}
+        onGoHome={onGoHome}
+        onUploadAnother={onUploadAnother}
+      />
+    );
+  }
+
+  if (report.samsungHealthDataset) {
+    return (
+      <SamsungHealthDashboardView
+        dataset={report.samsungHealthDataset}
+        platform={platform}
+        onGoHome={onGoHome}
+        onUploadAnother={onUploadAnother}
+      />
+    );
+  }
+
+  if (report.googleDataset) {
+    return (
+      <GoogleDashboardView
+        dataset={report.googleDataset}
+        platform={platform}
+        onGoHome={onGoHome}
+        onUploadAnother={onUploadAnother}
+      />
+    );
+  }
 
   return (
     <div className="mx-auto max-w-6xl space-y-8 px-4 pb-20 pt-8 sm:px-6">

@@ -51,8 +51,8 @@ export const PLATFORMS: PlatformConfig[] = [
     subtitle: 'Pasos, sueño, ritmo y entrenamientos',
     description:
       'Convierte tus registros biométricos en tu resumen anual de energía, rachas de pasos y calidad de descanso.',
-    status: 'coming-soon',
-    acceptedFilesLabel: 'com.samsung.shealth.*.csv o carpeta .zip',
+    status: 'available',
+    acceptedFilesLabel: 'Exportación Samsung Health .zip o CSV',
     acceptedExtensions: ['.csv', '.zip'],
     iconName: 'HeartPulse',
     theme: {
@@ -67,29 +67,30 @@ export const PLATFORMS: PlatformConfig[] = [
     },
     instructions: [
       {
-        title: '1. Abre Samsung Health en tu móvil',
-        detail: 'Ve a Ajustes > Descargar datos personales.',
+        title: '1. Exporta tus datos desde Samsung Health',
+        detail:
+          'En la aplicación, abre Ajustes > Descargar datos personales y genera la exportación.',
       },
       {
-        title: '2. Exporta la carpeta CSV',
+        title: '2. Sube el archivo ZIP',
         detail:
-          'Comprime la carpeta exportada en .zip o selecciona los archivos com.samsung.tracker.pedometer_day_summary.csv.',
+          'Selecciona el ZIP de la exportación o los CSV de pasos, sueño, ejercicio, distancia, calorías y ritmo cardiaco. El análisis se realiza localmente.',
       },
     ],
     sampleHighlights: [
-      'Distancia total recorrida',
-      'Promedio de horas de sueño',
-      'Mejor racha de actividad',
+      'Sueño, pasos y actividad por día',
+      'Medias y tendencias mensuales',
+      'Comparativa entre descanso y movimiento',
     ],
   },
   {
     id: 'discord',
     name: 'Discord',
-    subtitle: 'Mensajes, servidores y noches de voz',
+    subtitle: 'Mensajes, servidores y chats privados',
     description:
-      'Descubre cuántos mensajes enviaste, tus servidores más activos, palabras fetiche y tus madrugadas en línea.',
-    status: 'coming-soon',
-    acceptedFilesLabel: 'package.zip (messages/*.json / analytics)',
+      'Explora tus mensajes por fecha, tus servidores y chats más activos, y el contenido disponible en tu paquete de datos.',
+    status: 'available',
+    acceptedFilesLabel: 'Paquete de datos de Discord .zip o JSON de mensajes',
     acceptedExtensions: ['.zip', '.json'],
     iconName: 'MessageSquare',
     theme: {
@@ -111,51 +112,61 @@ export const PLATFORMS: PlatformConfig[] = [
       {
         title: '2. Sube el paquete ZIP',
         detail:
-          'Recibirás un enlace por email con package.zip listo para analizar en local.',
+          'Recibirás un enlace por email con package.zip. Puedes subir el ZIP completo o archivos JSON de mensajes; el análisis se realiza en tu navegador.',
       },
     ],
     sampleHighlights: [
       'Canales y servidores favoritos',
-      'Horario nocturno de actividad',
-      'Emojis y reacciones más usadas',
+      'Actividad por años, meses y horas',
+      'Canales, mensajes, adjuntos y reacciones',
     ],
   },
   {
-    id: 'youtube',
-    name: 'YouTube / Takeout',
-    subtitle: 'Historial de visualización y canales',
+    id: 'google',
+    name: 'Google Takeout',
+    subtitle: 'YouTube, YouTube Music, Chrome y más',
     description:
-      'Explora tus maratones de vídeos, canales que definieron tu año y cuántas horas pasaste viendo contenido.',
-    status: 'coming-soon',
-    acceptedFilesLabel: 'watch-history.json / Takeout .zip',
+      'Combina los ZIP de Google Takeout para descubrir tus vídeos, búsquedas, visitas de Chrome y la actividad disponible en tu cuenta.',
+    status: 'available',
+    acceptedFilesLabel: 'Uno o varios ZIP de Google Takeout (.zip), JSON o HTML',
     acceptedExtensions: ['.json', '.html', '.zip'],
     iconName: 'PlaySquare',
     theme: {
-      primary: '#EF4444',
-      secondary: '#F97316',
-      glowRgba: 'rgba(239, 68, 68, 0.2)',
-      gradientClass: 'from-red-500/20 via-rose-500/10 to-transparent',
-      borderHoverClass: 'hover:border-red-400/40',
-      badgeClass: 'bg-red-500/15 text-red-300 border-red-500/30',
-      chartFill: '#EF4444',
-      chartSecondary: '#FB7185',
+      primary: '#4285F4',
+      secondary: '#34A853',
+      glowRgba: 'rgba(66, 133, 244, 0.22)',
+      gradientClass: 'from-blue-500/20 via-green-500/10 to-transparent',
+      borderHoverClass: 'hover:border-blue-400/40',
+      badgeClass: 'bg-blue-500/15 text-blue-300 border-blue-500/30',
+      chartFill: '#4285F4',
+      chartSecondary: '#34A853',
     },
     instructions: [
       {
-        title: '1. Entra en Google Takeout',
+        title: '1. Solicita los ZIP por separado',
         detail:
-          'Visita takeout.google.com, desmarca todo y selecciona únicamente YouTube y YouTube Music.',
+          'En takeout.google.com desmarca todo y crea una exportación de “YouTube y YouTube Music”. Puedes crear otra exportación separada para “Chrome” y “Mi Actividad”. Descarga cada ZIP cuando Google te avise.',
       },
       {
-        title: '2. Elige formato JSON para el historial',
+        title: '2. Elige los datos y formatos útiles',
         detail:
-          'En "Varios formatos", cambia el historial de HTML a JSON para una lectura instantánea.',
+          'En YouTube incluye Historial y búsquedas; en Chrome, Historial del navegador; en Mi Actividad, YouTube, YouTube Music y Búsqueda. Elige JSON cuando esté disponible. La actividad de Mi Actividad también puede venir como HTML.',
+      },
+      {
+        title: '3. Sube cada ZIP aquí a la vez',
+        detail:
+          'Selecciona todos los ZIP de Google Takeout juntos (por ejemplo, takeout-2025-01-01-001.zip y takeout-2025-01-01-002.zip), o súbelos en una misma selección. No hace falta descomprimirlos. También acepta watch-history.json, search-history.json y BrowserHistory.json sueltos; para Mi Actividad, sube el ZIP para conservar la ruta del producto.',
+      },
+      {
+        title: 'Qué se analiza y qué se conserva como inventario',
+        detail:
+          'Se analizan historiales compatibles de vídeos vistos, YouTube/YouTube Music, búsquedas de Google y visitas de Chrome. Los demás archivos se listan por categoría, pero no se abren ni se interpretan (por ejemplo, Gmail, Drive, Fotos, contactos, compras o datos de cuenta). Sube solo lo que quieras analizar.',
       },
     ],
     sampleHighlights: [
-      'Vídeos vistos al año',
-      'Top creadores y temáticas',
-      'Horas pico de maratón',
+      'Vídeos, canales y YouTube Music',
+      'Búsquedas y visitas de Chrome',
+      'Varios ZIP y catálogo de archivos',
     ],
   },
   {
