@@ -19,8 +19,186 @@ interface ChannelMetadata {
   participants: string[];
 }
 
+interface StreamableZipEntry extends JSZip.JSZipObject {
+  internalStream(type: 'uint8array'): JSZip.JSZipStreamHelper<Uint8Array>;
+}
+
+interface StreamedJsonResult {
+  isArray: boolean;
+  value?: unknown;
+}
+
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function streamJsonEntry(
+  entry: JSZip.JSZipObject,
+  onArrayItem: (item: unknown) => void,
+): Promise<StreamedJsonResult> {
+  return new Promise((resolve, reject) => {
+    const stream = (entry as StreamableZipEntry).internalStream('uint8array');
+    const decoder = new TextDecoder();
+    const fallbackChunks: string[] = [];
+    const itemChunks: string[] = [];
+    let settled = false;
+    let rootStarted = false;
+    let isArrayRoot = false;
+    let rootClosed = false;
+    let hasItem = false;
+    let afterComma = false;
+    let itemStarted = false;
+    let itemDepth = 0;
+    let itemInString = false;
+    let itemEscaped = false;
+    let stringIsRoot = false;
+    let primitiveItem = false;
+
+    const finishItem = () => {
+      onArrayItem(JSON.parse(itemChunks.join('')) as unknown);
+      itemChunks.length = 0;
+      itemStarted = false;
+      itemDepth = 0;
+      itemInString = false;
+      itemEscaped = false;
+      stringIsRoot = false;
+      primitiveItem = false;
+      afterComma = false;
+    };
+
+    const consume = (text: string) => {
+      if (!text) return;
+      if (!rootStarted) {
+        const firstContent = text.search(/\S/);
+        if (firstContent < 0) {
+          fallbackChunks.push(text);
+          return;
+        }
+        rootStarted = true;
+        isArrayRoot = text[firstContent] === '[';
+        if (!isArrayRoot) {
+          fallbackChunks.push(text);
+          return;
+        }
+        text = text.slice(firstContent + 1);
+      } else if (!isArrayRoot) {
+        fallbackChunks.push(text);
+        return;
+      }
+
+      let segmentStart = 0;
+      for (let index = 0; index < text.length; index += 1) {
+        const character = text[index];
+        let itemEndedAtCharacter = false;
+
+        if (rootClosed && !/\s/.test(character)) {
+          throw new SyntaxError('JSON inválido.');
+        }
+
+        if (itemStarted && primitiveItem && (character === ',' || character === ']')) {
+          itemChunks.push(text.slice(segmentStart, index));
+          finishItem();
+          segmentStart = index;
+        } else if (itemStarted) {
+          if (itemInString) {
+            if (itemEscaped) {
+              itemEscaped = false;
+            } else if (character === '\\') {
+              itemEscaped = true;
+            } else if (character === '"') {
+              itemInString = false;
+              if (stringIsRoot) {
+                itemChunks.push(text.slice(segmentStart, index + 1));
+                finishItem();
+                segmentStart = index + 1;
+                itemEndedAtCharacter = true;
+              }
+            }
+          } else if (character === '"') {
+            itemInString = true;
+          } else if (character === '{' || character === '[') {
+            itemDepth += 1;
+          } else if (character === '}' || character === ']') {
+            itemDepth -= 1;
+            if (itemDepth === 0) {
+              itemChunks.push(text.slice(segmentStart, index + 1));
+              finishItem();
+              segmentStart = index + 1;
+              itemEndedAtCharacter = true;
+            }
+          }
+        }
+
+        if (itemStarted) continue;
+        if (itemEndedAtCharacter) continue;
+
+        if (character === ',') {
+          if (!hasItem || afterComma) throw new SyntaxError('JSON array inválido.');
+          afterComma = true;
+        } else if (character === ']') {
+          if (afterComma) throw new SyntaxError('JSON array inválido.');
+          rootClosed = true;
+        } else if (!/\s/.test(character)) {
+          if (rootClosed) throw new SyntaxError('JSON inválido.');
+          itemStarted = true;
+          hasItem = true;
+          segmentStart = index;
+          if (character === '"') {
+            itemInString = true;
+            stringIsRoot = true;
+          } else if (character === '{' || character === '[') {
+            itemDepth = 1;
+          } else {
+            primitiveItem = true;
+          }
+        }
+
+      }
+
+      if (itemStarted) itemChunks.push(text.slice(segmentStart));
+    };
+
+    const fail = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      stream.pause();
+      reject(error);
+    };
+
+    stream
+      .on('data', (chunk) => {
+        if (settled) return;
+        try {
+          consume(decoder.decode(chunk, { stream: true }));
+        } catch (error) {
+          fail(error instanceof Error ? error : new Error(String(error)));
+        }
+      })
+      .on('error', fail)
+      .on('end', () => {
+        if (settled) return;
+        try {
+          consume(decoder.decode());
+          if (!rootStarted) throw new SyntaxError('JSON vacío.');
+          if (!isArrayRoot) {
+            const value: unknown = JSON.parse(fallbackChunks.join(''));
+            settled = true;
+            resolve({ isArray: false, value });
+            return;
+          }
+          if (itemStarted) {
+            if (!primitiveItem) throw new SyntaxError('JSON array incompleto.');
+            finishItem();
+          }
+          if (!rootClosed) throw new SyntaxError('JSON array incompleto.');
+          settled = true;
+          resolve({ isArray: true });
+        } catch (error) {
+          fail(error instanceof Error ? error : new Error(String(error)));
+        }
+      })
+      .resume();
+  });
 }
 
 function firstValue(record: JsonRecord, keys: string[]): unknown {
@@ -178,6 +356,7 @@ function extractMessages(
   value: unknown,
   path: string,
   metadata: Map<string, ChannelMetadata>,
+  startIndex = 0,
 ): DiscordMessage[] {
   const channelId = channelIdFromPath(path);
   const channelMetadata =
@@ -211,7 +390,7 @@ function extractMessages(
     if (timestamp !== undefined && (typeof rawContent === 'string' || rawContent == null)) {
       const messageId =
         readString(firstValue(item, ['ID', 'id', 'message_id', 'messageId'])) ??
-        `${channelId}:${timestamp}:${messages.length}`;
+        `${channelId}:${timestamp}:${startIndex + messages.length}`;
       const author = firstValue(item, ['author', 'author_name', 'authorName']);
       const authorName =
         typeof author === 'string'
@@ -398,6 +577,7 @@ async function parseDiscordFiles(
   onProgress?: ParseProgressCallback,
 ): Promise<DiscordHistoryDataset> {
   const parsedFiles: Array<{ name: string; data: unknown }> = [];
+  const messageEntries: Array<{ name: string; entry: JSZip.JSZipObject }> = [];
   const archiveFiles: DiscordArchiveFile[] = [];
   const sourceFileNames = files.map((file) => file.name);
   let unsupportedFiles = 0;
@@ -414,6 +594,17 @@ async function parseDiscordFiles(
           unsupportedFiles += 1;
           continue;
         }
+        const isMessageIndex = /(^|\/)messages\/index\.json$/i.test(lowerName);
+        const isMessageFile =
+          /(^|\/)messages\/.+\.json$/i.test(lowerName) && !isMessageIndex;
+        const isProfileFile =
+          /(^|\/)(account\/)?(user|userdata|profile)\.json$/i.test(lowerName);
+        const isStandaloneJson = !entry.name.includes('/');
+        if (isMessageFile) {
+          messageEntries.push({ name: entry.name, entry });
+          continue;
+        }
+        if (!isMessageIndex && !isProfileFile && !isStandaloneJson) continue;
         onProgress?.(
           Math.min(70, 10 + Math.round((index / Math.max(entries.length, 1)) * 60)),
           `Leyendo ${entry.name.split('/').pop() ?? entry.name}...`,
@@ -451,7 +642,31 @@ async function parseDiscordFiles(
       (!isMessageFile && !isStandaloneJson) ||
       /(^|\/)(messages\/)?index\.json$/i.test(lowerName)
     ) continue;
-    messages.push(...extractMessages(file.data, file.name, metadata));
+    for (const message of extractMessages(file.data, file.name, metadata)) {
+      messages.push(message);
+    }
+  }
+
+  for (let index = 0; index < messageEntries.length; index += 1) {
+    const { name, entry } = messageEntries[index];
+    onProgress?.(
+      Math.min(88, 74 + Math.round((index / Math.max(messageEntries.length, 1)) * 14)),
+      `Leyendo ${name.split('/').pop() ?? name}...`,
+    );
+    let messageIndex = 0;
+    try {
+      const result = await streamJsonEntry(entry, (item) => {
+        const extracted = extractMessages(item, name, metadata, messageIndex);
+        for (const message of extracted) messages.push(message);
+        messageIndex += extracted.length;
+      });
+      if (!result.isArray) {
+        const extracted = extractMessages(result.value, name, metadata, messageIndex);
+        for (const message of extracted) messages.push(message);
+      }
+    } catch {
+      throw new Error(`No se pudo interpretar el archivo de mensajes ${name}.`);
+    }
   }
 
   const uniqueMessages = new Map<string, DiscordMessage>();
