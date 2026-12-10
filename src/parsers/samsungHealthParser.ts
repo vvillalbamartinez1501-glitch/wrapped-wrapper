@@ -23,7 +23,11 @@ const METRIC_INFO: Record<
 };
 
 const normalizeKey = (key: string) =>
-  key.toLowerCase().replace(/[^a-z0-9]/g, '');
+  key
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
 
 function findValue(row: CsvRow, aliases: string[]): { key: string; value: string } | undefined {
   const entries = Object.entries(row);
@@ -58,15 +62,34 @@ function dateForRow(row: CsvRow): number | undefined {
     'starttime',
     'startdatetime',
     'sleepstarttime',
+    'sleepstartdatetime',
+    'starttimestamp',
+    'sleepstarttimestamp',
     'daytime',
     'createtime',
     'timestamp',
     'datetime',
     'date',
     'time',
+    'fechainicio',
+    'fechahorainicio',
+    'fecha',
+    'fechahora',
+    'hora',
+    'inicio',
   ]);
   if (date) return parseTimestamp(date.value);
-  const end = findValue(row, ['endtime', 'enddatetime', 'sleependtime']);
+  const end = findValue(row, [
+    'endtime',
+    'enddatetime',
+    'sleependtime',
+    'sleependdatetime',
+    'endtimestamp',
+    'sleependtimestamp',
+    'fechafin',
+    'fechahorafin',
+    'fin',
+  ]);
   return end ? parseTimestamp(end.value) : undefined;
 }
 
@@ -94,19 +117,56 @@ function makeRecord(
 }
 
 function durationInMinutes(row: CsvRow): number | undefined {
-  const startValue = findValue(row, ['starttime', 'startdatetime', 'sleepstarttime']);
-  const endValue = findValue(row, ['endtime', 'enddatetime', 'sleependtime']);
+  const startValue = findValue(row, [
+    'starttime',
+    'startdatetime',
+    'sleepstarttime',
+    'sleepstartdatetime',
+    'starttimestamp',
+    'sleepstarttimestamp',
+    'fechainicio',
+    'fechahorainicio',
+    'inicio',
+  ]);
+  const endValue = findValue(row, [
+    'endtime',
+    'enddatetime',
+    'sleependtime',
+    'sleependdatetime',
+    'endtimestamp',
+    'sleependtimestamp',
+    'fechafin',
+    'fechahorafin',
+    'fin',
+  ]);
   const startTime = startValue ? parseTimestamp(startValue.value) : undefined;
   const endTime = endValue ? parseTimestamp(endValue.value) : undefined;
   if (startTime !== undefined && endTime !== undefined && endTime > startTime) {
     return (endTime - startTime) / 60_000;
   }
 
-  const duration = findValue(row, ['duration', 'activityduration', 'sleepduration', 'totalsleeptime']);
+  const duration = findValue(row, [
+    'duration',
+    'activityduration',
+    'sleepduration',
+    'sleepdurationseconds',
+    'sleepdurationminutes',
+    'sleepdurationhours',
+    'totalsleeptime',
+    'durationinminutes',
+    'durationseconds',
+    'durationhours',
+    'duracion',
+    'duracionactividad',
+    'duracionsueno',
+    'horasdesueno',
+  ]);
   const value = numericValue(duration?.value);
   if (value === undefined || value <= 0) return undefined;
   const key = normalizeKey(duration?.key ?? '');
   if (key.includes('hour')) return value * 60;
+  if (key.includes('second')) return value / 60;
+  if (key.includes('milli')) return value / 60_000;
   if (key.includes('min')) return value;
   if (value > 86_400) return value / 60_000;
   if (value > 1_440) return value / 60;
@@ -119,7 +179,7 @@ function recordsFromRow(
   fileName: string,
   rowIndex: number,
 ): SamsungHealthRecord[] {
-  const lowerFile = fileName.toLowerCase();
+  const lowerFile = normalizeKey(fileName);
   const header = Object.keys(row).map(normalizeKey).join(' ');
   const timestamp = dateForRow(row);
   if (timestamp === undefined) return [];
@@ -137,11 +197,16 @@ function recordsFromRow(
     }
   };
 
-  const sleepRow = lowerFile.includes('sleep') || header.includes('sleep');
+  const sleepRow =
+    lowerFile.includes('sleep') ||
+    lowerFile.includes('sueno') ||
+    header.includes('sleep') ||
+    header.includes('sueno');
   const exerciseRow =
     lowerFile.includes('exercise') ||
     lowerFile.includes('workout') ||
-    header.includes('exercisetype');
+    header.includes('exercisetype') ||
+    header.includes('actividad');
 
   if (sleepRow) {
     const minutes = durationInMinutes(row);
@@ -150,8 +215,14 @@ function recordsFromRow(
     }
   }
 
-  if (lowerFile.includes('step') || header.includes('stepcount') || header.includes('steps')) {
-    addNumber('steps', ['stepcount', 'steps', 'totalsteps', 'count']);
+  if (
+    lowerFile.includes('step') ||
+    lowerFile.includes('paso') ||
+    header.includes('stepcount') ||
+    header.includes('steps') ||
+    header.includes('pasos')
+  ) {
+    addNumber('steps', ['stepcount', 'steps', 'totalsteps', 'count', 'pasos', 'totalpasos']);
   }
 
   if (exerciseRow) {
@@ -164,30 +235,62 @@ function recordsFromRow(
           timestamp,
           fileName,
           rowIndex,
-          findValue(row, ['exercisetype', 'activitytype', 'title'])?.value,
+          findValue(row, ['exercisetype', 'activitytype', 'title', 'tipoactividad'])?.value,
         ),
       );
     }
   }
 
-  if (lowerFile.includes('distance') || header.includes('distance')) {
-    addNumber('distance_km', ['distance', 'totaldistance', 'distancekm', 'distancem'], (value, key) => {
-      if (key.includes('km')) return value;
-      if (key.includes('mile')) return value * 1.60934;
-      return value / 1000;
-    });
+  if (
+    lowerFile.includes('distance') ||
+    lowerFile.includes('distancia') ||
+    header.includes('distance') ||
+    header.includes('distancia')
+  ) {
+    addNumber(
+      'distance_km',
+      ['distance', 'totaldistance', 'distancekm', 'distancem', 'distancia', 'distanciatotal'],
+      (value, key) => {
+        if (key.includes('km')) return value;
+        if (key.includes('mile')) return value * 1.60934;
+        return value / 1000;
+      },
+    );
   }
 
   if (
     lowerFile.includes('calorie') ||
+    lowerFile.includes('caloria') ||
     lowerFile.includes('exercise') ||
-    header.includes('calorie')
+    header.includes('calorie') ||
+    header.includes('caloria')
   ) {
-    addNumber('calories', ['calorie', 'calories', 'caloriecount', 'burnedcalorie', 'activecalories']);
+    addNumber('calories', [
+      'calorie',
+      'calories',
+      'caloriecount',
+      'burnedcalorie',
+      'activecalories',
+      'calorias',
+      'caloriasactivas',
+    ]);
   }
 
-  if (lowerFile.includes('heart') || header.includes('heartrate')) {
-    addNumber('heart_rate', ['heartrate', 'heartratebpm', 'bpm', 'heart_rate']);
+  if (
+    lowerFile.includes('heart') ||
+    lowerFile.includes('cardiaco') ||
+    header.includes('heartrate') ||
+    header.includes('frecuenciacardiaca') ||
+    header.includes('ritmocardiaco')
+  ) {
+    addNumber('heart_rate', [
+      'heartrate',
+      'heartratebpm',
+      'bpm',
+      'heart_rate',
+      'frecuenciacardiaca',
+      'ritmocardiaco',
+    ]);
   }
 
   return records;
@@ -303,7 +406,9 @@ async function parseSamsungHealthFiles(
   }
 
   if (!records.length) {
-    throw new Error('No encontramos métricas compatibles. Comprueba que el ZIP incluya datos CSV de pasos, sueño, actividad, distancia, calorías o ritmo cardiaco.');
+    throw new Error(
+      'No encontramos métricas compatibles. Comprueba que el ZIP incluya al menos un CSV con datos de pasos, sueño, actividad, distancia, calorías o ritmo cardiaco; no es necesario incluir todas las categorías.',
+    );
   }
 
   records.sort((a, b) => a.timestamp - b.timestamp);

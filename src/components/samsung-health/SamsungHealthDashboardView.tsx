@@ -156,7 +156,9 @@ export function SamsungHealthDashboardView({
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [metricFilter, setMetricFilter] = useState<SamsungHealthMetricType | 'all'>('all');
-  const [chartMetric, setChartMetric] = useState<SamsungHealthMetricType>('steps');
+  const [chartMetric, setChartMetric] = useState<SamsungHealthMetricType>(
+    () => dataset.records[0]?.type ?? 'steps',
+  );
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<RecordSort>('newest');
   const [visibleCount, setVisibleCount] = useState(100);
@@ -165,6 +167,13 @@ export function SamsungHealthDashboardView({
     () => [...new Set(dataset.records.map((record) => record.monthKey))].sort().reverse(),
     [dataset.records],
   );
+  const datasetMetrics = useMemo(
+    () => [...new Set(dataset.records.map((record) => record.type))],
+    [dataset.records],
+  );
+  const selectedChartMetric = datasetMetrics.includes(chartMetric)
+    ? chartMetric
+    : datasetMetrics[0] ?? chartMetric;
 
   const dateFilteredRecords = useMemo(() => {
     const from = fromDate ? new Date(`${fromDate}T00:00:00`).getTime() : undefined;
@@ -232,7 +241,7 @@ export function SamsungHealthDashboardView({
   }, [dateFilteredRecords]);
 
   const dailyChart = useMemo(() => {
-    const daily = dailyValues(dateFilteredRecords, chartMetric);
+    const daily = dailyValues(dateFilteredRecords, selectedChartMetric);
     const byMonth = new Map<string, { total: number; days: number }>();
     for (const [date, value] of daily) {
       const month = date.slice(0, 7);
@@ -246,15 +255,15 @@ export function SamsungHealthDashboardView({
       .map(([month, stats]) => ({
         month: monthLabel(month),
         average: stats.total / stats.days,
-        unit: METRICS[chartMetric].unit,
+        unit: METRICS[selectedChartMetric].unit,
       }));
-  }, [dateFilteredRecords, chartMetric]);
+  }, [dateFilteredRecords, selectedChartMetric]);
 
   const averagePerDay = useMemo(() => {
-    const daily = dailyValues(dateFilteredRecords, chartMetric);
+    const daily = dailyValues(dateFilteredRecords, selectedChartMetric);
     if (!daily.size) return 0;
     return [...daily.values()].reduce((sum, value) => sum + value, 0) / daily.size;
-  }, [dateFilteredRecords, chartMetric]);
+  }, [dateFilteredRecords, selectedChartMetric]);
 
   const trend = useMemo(() => {
     if (dailyChart.length < 2) return null;
@@ -440,10 +449,10 @@ export function SamsungHealthDashboardView({
             <article className="rounded-2xl border border-white/10 bg-zinc-900/65 p-5">
               <BarChart3 className="h-4 w-4" style={{ color: platform.theme.primary }} />
               <p className="mt-3 text-xs text-zinc-400">
-                Media diaria · {METRICS[chartMetric].label.toLowerCase()}
+                Media diaria · {METRICS[selectedChartMetric].label.toLowerCase()}
               </p>
               <p className="mt-1 font-display text-2xl font-bold text-white">
-                {formatValue(averagePerDay, chartMetric)}
+                {formatValue(averagePerDay, selectedChartMetric)}
               </p>
             </article>
           </section>
@@ -459,13 +468,16 @@ export function SamsungHealthDashboardView({
                 </div>
                 <select
                   aria-label="Métrica para el gráfico de tendencia"
-                  value={chartMetric}
+                  value={selectedChartMetric}
                   onChange={(event) => setChartMetric(event.target.value as SamsungHealthMetricType)}
                   className="rounded-lg border border-white/10 bg-[#11131c] px-3 py-2 text-xs text-white"
                 >
-                  {Object.entries(METRICS).map(([type, metric]) => (
-                    <option key={type} value={type}>{metric.label}</option>
-                  ))}
+                  {datasetMetrics.map((type) => {
+                    const metric = METRICS[type];
+                    return (
+                      <option key={type} value={type}>{metric.label}</option>
+                    );
+                  })}
                 </select>
               </div>
               <p className="mt-3 text-xs text-zinc-300">
@@ -484,9 +496,9 @@ export function SamsungHealthDashboardView({
                       <Tooltip
                         cursor={{ fill: 'rgba(255,255,255,0.04)' }}
                         contentStyle={{ background: '#11131c', border: '1px solid #3f3f46', borderRadius: 12 }}
-                        formatter={(value) => [formatValue(Number(value), chartMetric), 'Media diaria']}
+                        formatter={(value) => [formatValue(Number(value), selectedChartMetric), 'Media diaria']}
                       />
-                      <Bar dataKey="average" fill={METRICS[chartMetric].color} radius={[5, 5, 0, 0]} />
+                      <Bar dataKey="average" fill={METRICS[selectedChartMetric].color} radius={[5, 5, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 ) : (

@@ -24,6 +24,9 @@ están disponibles. El panel incluye filtros por mes y fechas, búsqueda, orden,
 medias diarias, tendencias mensuales, comparativa de sueño y pasos, y exportación
 CSV de los registros filtrados. La correlación es descriptiva y no implica
 causalidad; los archivos sin columnas reconocidas se omiten.
+No es necesario que la exportación incluya todas las categorías: se muestran
+las métricas reconocidas que estén disponibles, incluso si solo hay datos de
+sueño u otra categoría.
 
 ## Google Takeout
 
