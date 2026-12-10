@@ -3,10 +3,15 @@ import {
   CalendarDays,
   Download,
   FileArchive,
+  Gamepad2,
+  Heart,
   MessageCircle,
+  Mic,
   Search,
   Server,
   ShieldCheck,
+  Star,
+  Trophy,
   Users,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -96,6 +101,15 @@ function makeCsv(messages: DiscordMessage[]): string {
     .join('\r\n');
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
 export function DiscordDashboardView({
   dataset,
   platform,
@@ -111,6 +125,7 @@ export function DiscordDashboardView({
   const [messageSort, setMessageSort] = useState<MessageSort>('newest');
   const [messageSearch, setMessageSearch] = useState('');
   const [visibleMessageCount, setVisibleMessageCount] = useState(100);
+  const [favoriteEmojis, setFavoriteEmojis] = useState<string[]>([]);
 
   const years = useMemo(
     () =>
@@ -231,6 +246,19 @@ export function DiscordDashboardView({
     (best, item, index, list) => item.count > list[best].count ? index : best,
     0,
   );
+  const activeDays = useMemo(() => {
+    const days = new Set(
+      selectedMessages.map((message) =>
+        new Date(message.timestamp).toISOString().slice(0, 10),
+      ),
+    );
+    return days.size;
+  }, [selectedMessages]);
+  const primaryServer = serverStats[0];
+  const squad = privateChannels.slice(0, 6);
+  const superFriend = mostActivePrivateChat;
+  const periodLabel =
+    yearFilter === 'all' ? 'Todo el historial' : `Actividad de ${yearFilter}`;
   const activeTabClass = (tab: DashboardTab) =>
     `rounded-xl px-4 py-2.5 text-xs font-semibold transition ${
       activeTab === tab
@@ -246,6 +274,97 @@ export function DiscordDashboardView({
     const link = document.createElement('a');
     link.href = url;
     link.download = 'discord-mensajes-filtrados.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const toggleFavoriteEmoji = (emoji: string) => {
+    setFavoriteEmojis((current) =>
+      current.includes(emoji)
+        ? current.filter((item) => item !== emoji)
+        : [...current, emoji].slice(-6),
+    );
+  };
+
+  const downloadHtmlSummary = () => {
+    const favoriteMarkup = favoriteEmojis.length
+      ? favoriteEmojis.map((emoji) => `<span class="emoji">${escapeHtml(emoji)}</span>`).join('')
+      : '<span class="muted">Aún no has marcado favoritos</span>';
+    const serverMarkup = serverStats.slice(0, 5).map(([name, count], index) => `
+      <div class="rank-row"><span class="rank">${index + 1}</span><strong>${escapeHtml(name)}</strong><span>${count.toLocaleString('es-ES')} mensajes</span></div>
+    `).join('');
+    const emojiMarkup = topEmojis.map(([emoji, count]) => `
+      <div class="emoji-row"><span class="emoji">${escapeHtml(emoji)}</span><span>${count.toLocaleString('es-ES')} usos</span></div>
+    `).join('');
+    const squadMarkup = squad.map(({ channel, count }) => `
+      <div class="squad-member"><span class="avatar">${escapeHtml(channel.name.slice(0, 1).toUpperCase())}</span><div><strong>${escapeHtml(channel.name)}</strong><span>${count.toLocaleString('es-ES')} mensajes compartidos</span></div></div>
+    `).join('');
+    const superFriendName = superFriend?.channel.name ?? 'Sin datos suficientes';
+    const superFriendMessages = superFriend?.count ?? 0;
+    const superFriendParticipants = superFriend?.channel.participants.join(', ') ?? '';
+
+    const html = `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wrapped de Discord · ${escapeHtml(periodLabel)}</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #090b12; color: #f4f4f5; font-family: Inter, system-ui, -apple-system, sans-serif; }
+    .page { max-width: 980px; margin: 0 auto; padding: 32px 20px 48px; }
+    .hero { border: 1px solid rgba(255,255,255,.12); border-radius: 24px; padding: 28px; background: #11131c; }
+    .eyebrow { color: #a7a7af; font-size: 12px; text-transform: uppercase; letter-spacing: .16em; }
+    h1 { margin: 8px 0 6px; font-size: 38px; line-height: 1; }
+    .subtitle { color: #a1a1aa; margin: 0; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 16px; }
+    .card { border: 1px solid rgba(255,255,255,.10); background: #11131c; border-radius: 18px; padding: 18px; }
+    .metric { font-size: 28px; font-weight: 800; margin: 6px 0 2px; }
+    .label, .muted { color: #a1a1aa; font-size: 12px; }
+    .section { margin-top: 16px; }
+    h2 { font-size: 18px; margin: 0 0 14px; }
+    .rank-row { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.06); }
+    .rank { color: #71717a; }
+    .emoji-list { display: flex; flex-wrap: wrap; gap: 8px; }
+    .emoji-row { display: inline-flex; align-items: center; gap: 8px; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; padding: 8px 10px; }
+    .emoji { font-size: 22px; }
+    .squad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .squad-member { display: flex; align-items: center; gap: 10px; border-top: 1px solid rgba(255,255,255,.06); padding-top: 10px; }
+    .squad-member div { display: flex; flex-direction: column; gap: 3px; }
+    .squad-member span:last-child { color: #a1a1aa; font-size: 11px; }
+    .avatar { width: 38px; height: 38px; border-radius: 50%; background: #5865f2; display: grid; place-items: center; font-weight: 800; }
+    .two-col { grid-template-columns: 1fr 1fr; }
+    .unavailable { color: #fbbf24; }
+    .button { display: inline-block; margin-top: 12px; border-radius: 10px; background: #5865f2; color: white; text-decoration: none; padding: 10px 14px; font-size: 12px; font-weight: 700; }
+    @media (max-width: 720px) { .grid, .two-col, .squad { grid-template-columns: 1fr; } h1 { font-size: 30px; } .rank-row { grid-template-columns: 28px 1fr; } .rank-row span:last-child { grid-column: 2; } }
+  </style>
+</head>
+<body><main class="page">
+  <header class="hero"><div class="eyebrow">Discord Wrapped</div><h1>Tu actividad</h1><p class="subtitle">${escapeHtml(periodLabel)} · ${selectedMessages.length.toLocaleString('es-ES')} mensajes</p></header>
+  <section class="grid">
+    <div class="card"><div class="label">Mensajes enviados</div><div class="metric">${selectedMessages.length.toLocaleString('es-ES')}</div><div class="muted">Posición porcentual: no disponible en el paquete</div></div>
+    <div class="card"><div class="label">Días activo</div><div class="metric">${activeDays.toLocaleString('es-ES')}</div><div class="muted">Percentil de visitas: no disponible</div></div>
+    <div class="card"><div class="label">Minutos en voz</div><div class="metric">—</div><div class="muted unavailable">No incluido en la exportación de Discord</div></div>
+  </section>
+  <section class="grid section">
+    <div class="card"><div class="label">Emojis usados / reacciones</div><div class="metric">${topEmojis.reduce((sum, [, count]) => sum + count, 0).toLocaleString('es-ES')}</div><div class="emoji-list">${favoriteMarkup}</div></div>
+    <div class="card"><div class="label">Juegos únicos probados</div><div class="metric">—</div><div class="muted unavailable">No disponible en los archivos de datos</div></div>
+    <div class="card"><div class="label">Días de juego</div><div class="metric">—</div><div class="muted unavailable">No disponible en los archivos de datos</div></div>
+  </section>
+  <section class="card section"><h2>Emojis favoritos y más usados</h2><div class="emoji-list">${emojiMarkup || '<span class="muted">Sin reacciones registradas en el periodo</span>'}</div></section>
+  <section class="grid two-col section">
+    <div class="card"><h2>Servidores principales</h2>${serverMarkup || '<span class="muted">No se identificaron servidores.</span>'}</div>
+    <div class="card"><h2>Escuadrón de Discord</h2><div class="squad">${squadMarkup || '<span class="muted">No se identificaron amistades.</span>'}</div></div>
+  </section>
+  <section class="card section"><h2>Supercolega</h2><div class="metric">${escapeHtml(superFriendName)}</div><div class="muted">${superFriendMessages.toLocaleString('es-ES')} mensajes compartidos</div>${superFriendParticipants ? `<div class="muted">${escapeHtml(superFriendParticipants)}</div>` : ''}${superFriend ? `<a class="button" href="https://discord.com/channels/@me/${encodeURIComponent(superFriend.channel.id)}">Enviar un mensaje</a>` : ''}<div class="label" style="margin-top:12px">Tiempo en voz: no disponible en el paquete</div></section>
+</main></body></html>`;
+
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `discord-wrapped-${yearFilter === 'all' ? 'historial' : yearFilter}.html`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -280,6 +399,14 @@ export function DiscordDashboardView({
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={downloadHtmlSummary}
+            className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-xs font-bold text-white transition hover:bg-white/10"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Descargar resumen HTML
+          </button>
           <button
             type="button"
             onClick={onGoHome}
@@ -369,6 +496,66 @@ export function DiscordDashboardView({
 
       {activeTab === 'overview' && (
         <div className="space-y-6">
+          <section className="overflow-hidden rounded-3xl border border-white/10 bg-zinc-900/65">
+            <div className="flex flex-col gap-2 border-b border-white/10 px-5 py-4 sm:flex-row sm:items-end sm:justify-between sm:px-6">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500">Discord Wrapped</p>
+                <h2 className="mt-1 font-display text-xl font-bold text-white">{periodLabel}</h2>
+              </div>
+              <button
+                type="button"
+                onClick={downloadHtmlSummary}
+                className="inline-flex w-fit items-center gap-2 rounded-xl bg-[#5865f2] px-4 py-2.5 text-xs font-bold text-white transition hover:brightness-110"
+              >
+                <Download className="h-4 w-4" />
+                Descargar HTML
+              </button>
+            </div>
+
+            <div className="grid gap-px bg-white/10 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="bg-zinc-900/95 p-5">
+                <Mic className="h-4 w-4 text-[#5865f2]" />
+                <p className="mt-3 text-xs text-zinc-400">Minutos en voz</p>
+                <p className="mt-1 font-display text-2xl font-bold text-white">—</p>
+                <p className="mt-2 text-[11px] text-amber-300/80">No incluido en el ZIP</p>
+              </div>
+              <div className="bg-zinc-900/95 p-5">
+                <MessageCircle className="h-4 w-4 text-[#5865f2]" />
+                <p className="mt-3 text-xs text-zinc-400">Mensajes enviados</p>
+                <p className="mt-1 font-display text-2xl font-bold text-white">{selectedMessages.length.toLocaleString('es-ES')}</p>
+                <p className="mt-2 text-[11px] text-zinc-500">Percentil global no disponible</p>
+              </div>
+              <div className="bg-zinc-900/95 p-5">
+                <CalendarDays className="h-4 w-4 text-[#5865f2]" />
+                <p className="mt-3 text-xs text-zinc-400">Días activo</p>
+                <p className="mt-1 font-display text-2xl font-bold text-white">{activeDays.toLocaleString('es-ES')}</p>
+                <p className="mt-2 text-[11px] text-zinc-500">Percentil de visitas no disponible</p>
+              </div>
+              <div className="bg-zinc-900/95 p-5">
+                <Server className="h-4 w-4 text-[#5865f2]" />
+                <p className="mt-3 text-xs text-zinc-400">Servidor principal</p>
+                <p className="mt-2 truncate text-sm font-bold text-white">{primaryServer?.[0] ?? 'Sin datos'}</p>
+                <p className="mt-1 text-[11px] text-zinc-500">{primaryServer ? `${primaryServer[1].toLocaleString('es-ES')} mensajes` : 'Sin actividad detectada'}</p>
+              </div>
+            </div>
+
+            <div className="grid gap-px border-t border-white/10 bg-white/10 sm:grid-cols-3">
+              <div className="bg-zinc-900/95 p-5">
+                <div className="flex items-center gap-2 text-xs text-zinc-400"><Heart className="h-4 w-4 text-[#5865f2]" /> Emojis usados</div>
+                <p className="mt-2 font-display text-2xl font-bold text-white">{topEmojis.reduce((sum, [, count]) => sum + count, 0).toLocaleString('es-ES')}</p>
+              </div>
+              <div className="bg-zinc-900/95 p-5">
+                <div className="flex items-center gap-2 text-xs text-zinc-400"><Gamepad2 className="h-4 w-4 text-[#5865f2]" /> Juegos / días de juego</div>
+                <p className="mt-2 font-display text-2xl font-bold text-white">— / —</p>
+                <p className="mt-1 text-[11px] text-amber-300/80">No incluidos en el ZIP</p>
+              </div>
+              <div className="bg-zinc-900/95 p-5">
+                <div className="flex items-center gap-2 text-xs text-zinc-400"><Trophy className="h-4 w-4 text-[#5865f2]" /> Ranking de juegos</div>
+                <p className="mt-2 text-sm text-zinc-500">Sin datos de sesiones</p>
+              </div>
+            </div>
+          </section>
+
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {[
               { label: 'Mensajes en el periodo', value: selectedMessages.length, icon: MessageCircle },
@@ -434,13 +621,30 @@ export function DiscordDashboardView({
 
           {topEmojis.length > 0 && (
             <section className="rounded-3xl border border-white/10 bg-zinc-900/65 p-6">
-              <h2 className="font-display text-lg font-bold text-white">Reacciones más recibidas</h2>
-              <p className="mt-1 text-xs text-zinc-400">Emojis incluidos en las reacciones de los mensajes del periodo.</p>
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <h2 className="font-display text-lg font-bold text-white">Emojis favoritos y más usados</h2>
+                  <p className="mt-1 text-xs text-zinc-400">Selecciona hasta seis emojis para incluirlos en el resumen.</p>
+                </div>
+                <span className="text-xs text-zinc-500">{favoriteEmojis.length}/6 favoritos</span>
+              </div>
               <div className="mt-4 flex flex-wrap gap-2">
                 {topEmojis.map(([emoji, count]) => (
-                  <span key={emoji} className="rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm text-white">
-                    {emoji} <span className="ml-1 font-mono text-xs text-zinc-400">{count}</span>
-                  </span>
+                  <button
+                    type="button"
+                    key={emoji}
+                    onClick={() => toggleFavoriteEmoji(emoji)}
+                    aria-pressed={favoriteEmojis.includes(emoji)}
+                    className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm transition ${
+                      favoriteEmojis.includes(emoji)
+                        ? 'border-[#5865f2] bg-[#5865f2]/20 text-white'
+                        : 'border-white/10 bg-black/30 text-white hover:bg-white/5'
+                    }`}
+                  >
+                    <Star className={`h-3.5 w-3.5 ${favoriteEmojis.includes(emoji) ? 'fill-[#5865f2] text-[#5865f2]' : 'text-zinc-500'}`} />
+                    {emoji}
+                    <span className="font-mono text-xs text-zinc-400">{count}</span>
+                  </button>
                 ))}
               </div>
             </section>
@@ -476,6 +680,52 @@ export function DiscordDashboardView({
               </div>
             </section>
           </div>
+          {(squad.length > 0 || superFriend) && (
+            <div className="grid gap-6 lg:grid-cols-[1.25fr_0.75fr]">
+              <section className="rounded-3xl border border-white/10 bg-zinc-900/65 p-6">
+                <h2 className="font-display text-lg font-bold text-white">Escuadrón de Discord</h2>
+                <p className="mt-1 text-xs text-zinc-400">Amistades y grupos con más actividad compartida.</p>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {squad.map(({ channel, count }, index) => (
+                    <div key={channel.id} className="flex items-center gap-3 rounded-2xl border border-white/5 bg-black/20 p-3">
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#5865f2] text-sm font-bold text-white">
+                        {channel.name.slice(0, 1).toUpperCase()}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-white">{channel.name}</p>
+                        <p className="mt-1 text-[11px] text-zinc-500">{count.toLocaleString('es-ES')} mensajes compartidos</p>
+                      </div>
+                      <span className="text-xs text-zinc-600">{index + 1}</span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+              {superFriend && (
+                <section className="rounded-3xl border border-white/10 bg-zinc-900/65 p-6">
+                  <div className="flex items-center gap-2">
+                    <Heart className="h-4 w-4 text-[#5865f2]" />
+                    <h2 className="font-display text-lg font-bold text-white">Supercolega</h2>
+                  </div>
+                  <p className="mt-4 truncate text-xl font-bold text-white">{superFriend.channel.name}</p>
+                  <p className="mt-1 text-xs text-zinc-400">{superFriend.count.toLocaleString('es-ES')} mensajes compartidos</p>
+                  {superFriend.channel.participants.length > 0 && (
+                    <p className="mt-2 truncate text-[11px] text-zinc-500">{superFriend.channel.participants.join(', ')}</p>
+                  )}
+                  <div className="mt-4 flex items-center justify-between border-t border-white/5 pt-4 text-xs text-zinc-500">
+                    <span>Tiempo en voz: no disponible</span>
+                    <a
+                      href={`https://discord.com/channels/@me/${encodeURIComponent(superFriend.channel.id)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-lg bg-[#5865f2] px-3 py-2 font-bold text-white hover:brightness-110"
+                    >
+                      Enviar mensaje
+                    </a>
+                  </div>
+                </section>
+              )}
+            </div>
+          )}
           {mostActivePrivateChat && (
             <p className="text-center text-xs text-zinc-500">
               Tu chat privado con más mensajes es <strong className="text-zinc-300">{mostActivePrivateChat.channel.name}</strong>.
