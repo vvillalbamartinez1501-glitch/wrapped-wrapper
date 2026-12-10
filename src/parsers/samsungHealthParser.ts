@@ -10,6 +10,8 @@ import type { ParseProgressCallback, PlatformParser } from './types';
 
 type CsvRow = Record<string, string>;
 
+const MIN_RECORD_YEAR = 2000;
+
 const METRIC_INFO: Record<
   SamsungHealthMetricType,
   { label: string; unit: string }
@@ -188,7 +190,7 @@ function recordsFromRow(
   const lowerFile = normalizeKey(fileName);
   const header = Object.keys(row).map(normalizeKey).join(' ');
   const timestamp = dateForRow(row);
-  if (timestamp === undefined) return [];
+  if (timestamp === undefined || new Date(timestamp).getFullYear() < MIN_RECORD_YEAR) return [];
 
   const records: SamsungHealthRecord[] = [];
   const addNumber = (
