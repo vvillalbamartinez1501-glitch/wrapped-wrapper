@@ -32,12 +32,18 @@ const normalizeKey = (key: string) =>
 function findValue(row: CsvRow, aliases: string[]): { key: string; value: string } | undefined {
   const entries = Object.entries(row);
   for (const alias of aliases) {
-    const match = entries.find(([key, value]) =>
-      normalizeKey(key) === alias && value.trim() !== '',
-    );
+    const match = entries.find(([key, value]) => {
+      const normalizedKey = normalizeKey(key);
+      return (normalizedKey === alias || normalizedKey.endsWith(alias)) && value.trim() !== '';
+    });
     if (match) return { key: match[0], value: match[1] };
   }
   return undefined;
+}
+
+function stripSamsungExportMetadata(content: string): string {
+  const metadataLine = content.match(/^\uFEFF?com\.samsung\.[^,\r\n]+,\d+,\d+(?:\r\n|\n|\r)/i)?.[0];
+  return metadataLine ? content.slice(metadataLine.length) : content;
 }
 
 function numericValue(value: string | undefined): number | undefined {
@@ -297,11 +303,12 @@ function recordsFromRow(
 }
 
 function buildReport(dataset: SamsungHealthDataset): WrappedReport {
-  const timestamps = dataset.records.map((record) => record.timestamp);
-  const first = timestamps.length ? Math.min(...timestamps) : undefined;
-  const last = timestamps.length ? Math.max(...timestamps) : undefined;
+  let first: number | undefined;
+  let last: number | undefined;
   const typeCounts = new Map<SamsungHealthMetricType, number>();
   for (const record of dataset.records) {
+    if (first === undefined || record.timestamp < first) first = record.timestamp;
+    if (last === undefined || record.timestamp > last) last = record.timestamp;
     typeCounts.set(record.type, (typeCounts.get(record.type) ?? 0) + 1);
   }
   const firstDate = first === undefined ? undefined : new Date(first);
@@ -383,7 +390,7 @@ async function parseSamsungHealthFiles(
   let skippedRows = 0;
   for (let fileIndex = 0; fileIndex < csvFiles.length; fileIndex += 1) {
     const file = csvFiles[fileIndex];
-    const parsed = Papa.parse<CsvRow>(file.content, {
+    const parsed = Papa.parse<CsvRow>(stripSamsungExportMetadata(file.content), {
       header: true,
       skipEmptyLines: true,
       dynamicTyping: false,
