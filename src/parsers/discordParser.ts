@@ -28,6 +28,12 @@ interface StreamedJsonResult {
   value?: unknown;
 }
 
+const MESSAGE_DIRECTORY_PATTERN = /(^|\/)(messages|mensajes)\//i;
+const MESSAGE_INDEX_PATTERN = /(^|\/)(messages|mensajes)\/index\.json$/i;
+const MESSAGE_FILE_PATTERN = /(^|\/)(messages|mensajes)\/.+\.json$/i;
+const CHANNEL_METADATA_PATTERN = /(^|\/)(messages|mensajes)\/[^/]+\/channel\.json$/i;
+const PROFILE_PATTERN = /(^|\/)(?:(?:account|cuenta)\/)?(?:user|userdata|profile)\.json$/i;
+
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -230,8 +236,8 @@ function readTimestamp(value: unknown): number | undefined {
 
 function categoryForPath(path: string): string {
   const lower = path.toLowerCase();
-  if (/(^|\/)messages\//.test(lower)) return 'Mensajes';
-  if (/(^|\/)account\//.test(lower)) return 'Cuenta';
+  if (MESSAGE_DIRECTORY_PATTERN.test(lower)) return 'Mensajes';
+  if (/(^|\/)(account|cuenta)\//.test(lower)) return 'Cuenta';
   if (/(^|\/)activity\//.test(lower)) return 'Actividad';
   if (/(^|\/)servers\//.test(lower)) return 'Servidores';
   if (/(^|\/)friends\//.test(lower)) return 'Amistades';
@@ -247,12 +253,17 @@ function getChannelKind(
   const rawType = firstValue(record, ['type', 'channel_type', 'channelType']);
   const type = typeof rawType === 'number' ? rawType : Number(rawType);
   const typeName = typeof rawType === 'string' ? rawType.toLowerCase() : '';
+  const guild = firstValue(record, ['guild', 'server']);
+  const nestedGuildId = isRecord(guild)
+    ? firstValue(guild, ['id', 'guild_id', 'guildId'])
+    : undefined;
   if (type === 1) return 'dm';
   if (type === 3) return 'group-dm';
   if (typeName.includes('group') && typeName.includes('dm')) return 'group-dm';
   if (typeName === 'dm' || typeName.includes('direct')) return 'dm';
   if (
     firstValue(record, ['guild_id', 'guildId', 'server_id', 'serverId']) ||
+    nestedGuildId ||
     (Number.isFinite(type) && type === 0) ||
     typeName.includes('guild') ||
     typeName.includes('server') ||
@@ -314,18 +325,24 @@ function getReactionDetails(
 function channelIdFromPath(path: string): string {
   const segments = path.split('/');
   const messagesIndex = segments.findIndex(
-    (segment) => segment.toLowerCase() === 'messages',
+    (segment) => ['messages', 'mensajes'].includes(segment.toLowerCase()),
   );
   const leaf = segments[segments.length - 1]?.replace(/\.json$/i, '') ?? path;
-  return messagesIndex >= 0
-    ? segments[messagesIndex + 1]?.replace(/\.json$/i, '') ?? leaf
-    : leaf;
+  const channelDirectory = messagesIndex >= 0
+    ? segments[messagesIndex + 1]?.replace(/\.json$/i, '')
+    : undefined;
+  return channelDirectory?.match(/^c\d+$/i)
+    ? channelDirectory.slice(1)
+    : channelDirectory ?? leaf;
 }
 
 function readChannelMetadata(value: unknown, fallbackId: string): ChannelMetadata {
   const record = isRecord(value) ? value : {};
+  const guild = firstValue(record, ['guild', 'server']);
+  const guildRecord = isRecord(guild) ? guild : {};
   const guildId = readString(
-    firstValue(record, ['guild_id', 'guildId', 'server_id', 'serverId']),
+    firstValue(record, ['guild_id', 'guildId', 'server_id', 'serverId']) ??
+      firstValue(guildRecord, ['id', 'guild_id', 'guildId']),
   );
   const participants = participantNames(
     firstValue(record, ['recipients', 'participants', 'users']),
@@ -347,7 +364,8 @@ function readChannelMetadata(value: unknown, fallbackId: string): ChannelMetadat
         : detectedKind,
     serverName: readString(
       firstValue(record, ['guild_name', 'guildName', 'server_name', 'serverName']),
-    ) ?? (guildId ? `Servidor ${guildId}` : undefined),
+    ) ?? readString(firstValue(guildRecord, ['name', 'server_name', 'serverName'])) ??
+      (guildId ? `Servidor ${guildId}` : undefined),
     participants,
   };
 }
@@ -444,7 +462,7 @@ function collectChannelMetadata(
 ): Map<string, ChannelMetadata> {
   const metadata = new Map<string, ChannelMetadata>();
   for (const file of parsedFiles) {
-    if (!/(^|\/)messages\/index\.json$/i.test(file.name)) continue;
+    if (!MESSAGE_INDEX_PATTERN.test(file.name)) continue;
     if (Array.isArray(file.data)) {
       file.data.forEach((value, index) => {
         const channel = readChannelMetadata(value, String(index));
@@ -456,6 +474,11 @@ function collectChannelMetadata(
         metadata.set(channel.id, channel);
       }
     }
+  }
+  for (const file of parsedFiles) {
+    if (!CHANNEL_METADATA_PATTERN.test(file.name)) continue;
+    const channel = readChannelMetadata(file.data, channelIdFromPath(file.name));
+    metadata.set(channel.id, channel);
   }
   return metadata;
 }
@@ -594,17 +617,17 @@ async function parseDiscordFiles(
           unsupportedFiles += 1;
           continue;
         }
-        const isMessageIndex = /(^|\/)messages\/index\.json$/i.test(lowerName);
-        const isMessageFile =
-          /(^|\/)messages\/.+\.json$/i.test(lowerName) && !isMessageIndex;
-        const isProfileFile =
-          /(^|\/)(account\/)?(user|userdata|profile)\.json$/i.test(lowerName);
+        const isMessageIndex = MESSAGE_INDEX_PATTERN.test(lowerName);
+        const isChannelMetadata = CHANNEL_METADATA_PATTERN.test(lowerName);
+        const isMessageFile = MESSAGE_FILE_PATTERN.test(lowerName) &&
+          !isMessageIndex && !isChannelMetadata;
+        const isProfileFile = PROFILE_PATTERN.test(lowerName);
         const isStandaloneJson = !entry.name.includes('/');
         if (isMessageFile) {
           messageEntries.push({ name: entry.name, entry });
           continue;
         }
-        if (!isMessageIndex && !isProfileFile && !isStandaloneJson) continue;
+        if (!isMessageIndex && !isChannelMetadata && !isProfileFile && !isStandaloneJson) continue;
         onProgress?.(
           Math.min(70, 10 + Math.round((index / Math.max(entries.length, 1)) * 60)),
           `Leyendo ${entry.name.split('/').pop() ?? entry.name}...`,
@@ -613,7 +636,7 @@ async function parseDiscordFiles(
         try {
           parsedFiles.push({ name: entry.name, data: JSON.parse(content) as unknown });
         } catch (error) {
-          if (/(^|\/)messages\//i.test(lowerName)) {
+          if (MESSAGE_DIRECTORY_PATTERN.test(lowerName)) {
             throw new Error(`No se pudo interpretar el archivo de mensajes ${entry.name}.`);
           }
           unsupportedFiles += 1;
@@ -636,11 +659,12 @@ async function parseDiscordFiles(
   const messages: DiscordMessage[] = [];
   for (const file of parsedFiles) {
     const lowerName = file.name.toLowerCase();
-    const isMessageFile = /(^|\/)messages\/.+\.json$/i.test(lowerName);
+    const isMessageFile = MESSAGE_FILE_PATTERN.test(lowerName) &&
+      !CHANNEL_METADATA_PATTERN.test(lowerName);
     const isStandaloneJson = !file.name.includes('/');
     if (
       (!isMessageFile && !isStandaloneJson) ||
-      /(^|\/)(messages\/)?index\.json$/i.test(lowerName)
+      MESSAGE_INDEX_PATTERN.test(lowerName)
     ) continue;
     for (const message of extractMessages(file.data, file.name, metadata)) {
       messages.push(message);
@@ -674,9 +698,7 @@ async function parseDiscordFiles(
   const normalizedMessages = [...uniqueMessages.values()].sort(
     (a, b) => a.timestamp - b.timestamp,
   );
-  const profileFile = parsedFiles.find((file) =>
-    /(^|\/)(account\/)?(user|userdata|profile)\.json$/i.test(file.name),
-  );
+  const profileFile = parsedFiles.find((file) => PROFILE_PATTERN.test(file.name));
 
   onProgress?.(90, 'Calculando actividad y organizando el archivo...');
   const dataset: DiscordHistoryDataset = {
