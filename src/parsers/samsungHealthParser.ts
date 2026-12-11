@@ -124,7 +124,7 @@ function makeRecord(
   };
 }
 
-function durationInMinutes(row: CsvRow): number | undefined {
+function durationInMinutes(row: CsvRow, allowLongDuration = false): number | undefined {
   const startValue = findValue(row, [
     'starttime',
     'startdatetime',
@@ -151,7 +151,7 @@ function durationInMinutes(row: CsvRow): number | undefined {
   const endTime = endValue ? parseTimestamp(endValue.value) : undefined;
   if (startTime !== undefined && endTime !== undefined && endTime > startTime) {
     const minutes = (endTime - startTime) / 60_000;
-    return minutes <= 1_440 ? minutes : undefined;
+    return allowLongDuration || minutes <= 1_440 ? minutes : undefined;
   }
 
   const duration = findValue(row, [
@@ -173,7 +173,7 @@ function durationInMinutes(row: CsvRow): number | undefined {
   const value = numericValue(duration?.value);
   if (value === undefined || value <= 0) return undefined;
   const key = normalizeKey(duration?.key ?? '');
-  if (key.includes('hour')) return value * 60;
+  if (key.includes('hour') || key.includes('hora')) return value * 60;
   if (key.includes('second')) return value / 60;
   if (key.includes('nano')) return value / 60_000_000_000;
   if (key.includes('milli')) return value / 60_000;
@@ -201,8 +201,7 @@ function isSleepStage(row: CsvRow): boolean {
     normalized.includes('wake') ||
     normalized.includes('despierto') ||
     normalized.includes('fueradecama') ||
-    numericStage === 40001 ||
-    numericStage === 1
+    numericStage === 40001
   ) {
     return false;
   }
@@ -245,10 +244,9 @@ function recordsFromRow(
 
   if (sleepRow) {
     if (isSleepStage(row)) {
-      const minutes = durationInMinutes(row);
+      const minutes = durationInMinutes(row, true);
       if (minutes !== undefined && minutes > 0) {
-        const hours = Math.min(minutes / 60, 24);
-        records.push(makeRecord('sleep_hours', hours, timestamp, fileName, rowIndex));
+        records.push(makeRecord('sleep_hours', minutes / 60, timestamp, fileName, rowIndex));
       }
     }
   }

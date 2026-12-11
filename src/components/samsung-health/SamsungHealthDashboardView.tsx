@@ -65,9 +65,46 @@ const METRICS: Record<
 };
 
 const numberFormat = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 });
+type SleepGranularity = 'day' | 'week';
+const MAX_DAILY_SLEEP_HOURS = 16;
 
 function formatValue(value: number, type: SamsungHealthMetricType): string {
   return `${numberFormat.format(value)} ${METRICS[type].unit}`;
+}
+
+function dateKeyToUtcDay(dateKey: string): number {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  return Date.UTC(year, month - 1, day);
+}
+
+function weekStart(dateKey: string): string {
+  const date = new Date(dateKeyToUtcDay(dateKey));
+  const daysSinceMonday = (date.getUTCDay() + 6) % 7;
+  date.setUTCDate(date.getUTCDate() - daysSinceMonday);
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
+}
+
+function detectSleepGranularity(records: SamsungHealthRecord[]): SleepGranularity {
+  const sleepRecords = records.filter((record) => record.type === 'sleep_hours');
+  const dates = [...new Set(sleepRecords.map((record) => record.dateKey))]
+    .map(dateKeyToUtcDay)
+    .sort((a, b) => a - b);
+  if (dates.length < 2) {
+    return sleepRecords.some((record) => record.value > MAX_DAILY_SLEEP_HOURS)
+      ? 'week'
+      : 'day';
+  }
+
+  const gaps = dates.slice(1).map((date, index) => (date - dates[index]) / 86_400_000);
+  const medianGap = [...gaps].sort((a, b) => a - b)[Math.floor(gaps.length / 2)];
+  return medianGap >= 6 ? 'week' : 'day';
+}
+
+function formatWeekRange(dateKey: string): string {
+  const start = new Date(`${dateKey}T12:00:00`);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 6);
+  return `Semana del ${start.toLocaleDateString('es-ES')} al ${end.toLocaleDateString('es-ES')}`;
 }
 
 function monthLabel(monthKey: string): string {
@@ -100,24 +137,55 @@ function makeCsv(records: SamsungHealthRecord[]): string {
 function dailyValues(
   records: SamsungHealthRecord[],
   type: SamsungHealthMetricType,
+  sleepGranularity: SleepGranularity = 'day',
 ): Map<string, number> {
   const daily = new Map<string, number[]>();
   for (const record of records) {
     if (record.type !== type) continue;
-    const values = daily.get(record.dateKey) ?? [];
+    const dateKey =
+      type === 'sleep_hours' && sleepGranularity === 'week'
+        ? weekStart(record.dateKey)
+        : record.dateKey;
+    const values = daily.get(dateKey) ?? [];
     values.push(record.value);
-    daily.set(record.dateKey, values);
+    daily.set(dateKey, values);
   }
   return new Map(
     [...daily].map(([date, values]) => [
       date,
       type === 'heart_rate'
         ? values.reduce((sum, value) => sum + value, 0) / values.length
-        : type === 'sleep_hours'
-          ? Math.min(values.reduce((sum, value) => sum + value, 0), 24)
-          : values.reduce((sum, value) => sum + value, 0),
+        : values.reduce((sum, value) => sum + value, 0) /
+          (type === 'sleep_hours' && sleepGranularity === 'week' ? 7 : 1),
     ]),
   );
+}
+
+function groupWeeklySleepRecords(records: SamsungHealthRecord[]): SamsungHealthRecord[] {
+  const grouped = new Map<string, SamsungHealthRecord[]>();
+  const otherRecords: SamsungHealthRecord[] = [];
+  for (const record of records) {
+    if (record.type !== 'sleep_hours') {
+      otherRecords.push(record);
+      continue;
+    }
+    const key = weekStart(record.dateKey);
+    const week = grouped.get(key) ?? [];
+    week.push(record);
+    grouped.set(key, week);
+  }
+
+  const weeklyRecords = [...grouped].map(([dateKey, weekRecords]) => ({
+    ...weekRecords[0],
+    id: `sleep-week:${dateKey}`,
+    timestamp: dateKeyToUtcDay(dateKey),
+    dateKey,
+    monthKey: dateKey.slice(0, 7),
+    value: weekRecords.reduce((sum, record) => sum + record.value, 0),
+    unit: 'h/semana',
+    detail: 'Total semanal',
+  }));
+  return [...otherRecords, ...weeklyRecords];
 }
 
 function correlationCoefficient(points: Array<{ x: number; y: number }>): number | null {
@@ -158,9 +226,6 @@ export function SamsungHealthDashboardView({
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [metricFilter, setMetricFilter] = useState<SamsungHealthMetricType | 'all'>('all');
-  const [chartMetric, setChartMetric] = useState<SamsungHealthMetricType>(
-    () => dataset.records[0]?.type ?? 'steps',
-  );
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<RecordSort>('newest');
   const [visibleCount, setVisibleCount] = useState(100);
@@ -173,9 +238,10 @@ export function SamsungHealthDashboardView({
     () => [...new Set(dataset.records.map((record) => record.type))],
     [dataset.records],
   );
-  const selectedChartMetric = datasetMetrics.includes(chartMetric)
-    ? chartMetric
-    : datasetMetrics[0] ?? chartMetric;
+  const sleepGranularity = useMemo(
+    () => detectSleepGranularity(dataset.records),
+    [dataset.records],
+  );
 
   const dateFilteredRecords = useMemo(() => {
     const from = fromDate ? new Date(`${fromDate}T00:00:00`).getTime() : undefined;
@@ -188,10 +254,17 @@ export function SamsungHealthDashboardView({
     });
   }, [dataset.records, monthFilter, fromDate, toDate]);
 
+  const periodRecords = useMemo(
+    () =>
+      sleepGranularity === 'week'
+        ? groupWeeklySleepRecords(dateFilteredRecords)
+        : dateFilteredRecords,
+    [dateFilteredRecords, sleepGranularity],
+  );
   const query = search.trim().toLocaleLowerCase();
   const selectedRecords = useMemo(
     () =>
-      dateFilteredRecords.filter((record) => {
+      periodRecords.filter((record) => {
         if (metricFilter !== 'all' && record.type !== metricFilter) return false;
         if (!query) return true;
         return [
@@ -203,7 +276,7 @@ export function SamsungHealthDashboardView({
           String(record.value),
         ].some((value) => value.toLocaleLowerCase().includes(query));
       }),
-    [dateFilteredRecords, metricFilter, query],
+    [periodRecords, metricFilter, query],
   );
 
   const sortedRecords = useMemo(() => {
@@ -226,7 +299,7 @@ export function SamsungHealthDashboardView({
     [dateFilteredRecords],
   );
   const metricTotals = useMemo(() => {
-    const dailySleep = dailyValues(dateFilteredRecords, 'sleep_hours');
+    const sleepValues = dailyValues(dateFilteredRecords, 'sleep_hours', sleepGranularity);
     const values = new Map<SamsungHealthMetricType, number[]>();
     for (const record of dateFilteredRecords) {
       const current = values.get(record.type) ?? [];
@@ -239,55 +312,64 @@ export function SamsungHealthDashboardView({
         type === 'heart_rate'
           ? samples.reduce((sum, value) => sum + value, 0) / samples.length
           : type === 'sleep_hours'
-            ? [...dailySleep.values()].reduce((sum, value) => sum + value, 0)
+            ? sleepValues.size
+              ? [...sleepValues.values()].reduce((sum, value) => sum + value, 0) / sleepValues.size
+              : 0
             : samples.reduce((sum, value) => sum + value, 0),
       ]),
     );
-  }, [dateFilteredRecords]);
+  }, [dateFilteredRecords, sleepGranularity]);
 
-  const dailyChart = useMemo(() => {
-    const daily = dailyValues(dateFilteredRecords, selectedChartMetric);
-    const byMonth = new Map<string, { total: number; days: number }>();
-    for (const [date, value] of daily) {
-      const month = date.slice(0, 7);
-      const current = byMonth.get(month) ?? { total: 0, days: 0 };
-      current.total += value;
-      current.days += 1;
-      byMonth.set(month, current);
-    }
-    return [...byMonth.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([month, stats]) => ({
-        month: monthLabel(month),
-        average: stats.total / stats.days,
-        unit: METRICS[selectedChartMetric].unit,
-      }));
-  }, [dateFilteredRecords, selectedChartMetric]);
+  const metricCharts = useMemo(
+    () =>
+      datasetMetrics.map((type) => {
+        const periodValues = dailyValues(dateFilteredRecords, type, sleepGranularity);
+        const byMonth = new Map<string, { total: number; days: number }>();
+        for (const [date, value] of periodValues) {
+          const month = date.slice(0, 7);
+          const current = byMonth.get(month) ?? { total: 0, days: 0 };
+          current.total += value;
+          current.days += 1;
+          byMonth.set(month, current);
+        }
+        const data = [...byMonth.entries()]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([month, stats]) => ({
+            month: monthLabel(month),
+            average: stats.total / stats.days,
+          }));
+        const first = data[0]?.average;
+        const last = data[data.length - 1]?.average;
 
-  const averagePerDay = useMemo(() => {
-    const daily = dailyValues(dateFilteredRecords, selectedChartMetric);
-    if (!daily.size) return 0;
-    return [...daily.values()].reduce((sum, value) => sum + value, 0) / daily.size;
-  }, [dateFilteredRecords, selectedChartMetric]);
-
-  const trend = useMemo(() => {
-    if (dailyChart.length < 2) return null;
-    const first = dailyChart[0].average;
-    const last = dailyChart[dailyChart.length - 1].average;
-    return first ? ((last - first) / first) * 100 : null;
-  }, [dailyChart]);
+        return {
+          type,
+          data,
+          averagePerPeriod: periodValues.size
+            ? [...periodValues.values()].reduce((sum, value) => sum + value, 0) / periodValues.size
+            : 0,
+          trend:
+            data.length > 1 && first
+              ? ((last - first) / first) * 100
+              : null,
+        };
+      }),
+    [dateFilteredRecords, datasetMetrics, sleepGranularity],
+  );
 
   const correlation = useMemo(() => {
     const steps = dailyValues(dateFilteredRecords, 'steps');
-    const sleep = dailyValues(dateFilteredRecords, 'sleep_hours');
+    const sleep = dailyValues(dateFilteredRecords, 'sleep_hours', sleepGranularity);
     const points = [...steps.entries()].flatMap(([date, stepCount]) => {
       const sleepHours = sleep.get(date);
       return sleepHours === undefined
         ? []
         : [{ x: sleepHours, y: stepCount, date }];
     });
-    return { points, value: correlationCoefficient(points) };
-  }, [dateFilteredRecords]);
+    return {
+      points: sleepGranularity === 'day' ? points : [],
+      value: sleepGranularity === 'day' ? correlationCoefficient(points) : null,
+    };
+  }, [dateFilteredRecords, sleepGranularity]);
 
   const downloadCsv = () => {
     const blob = new Blob([makeCsv(sortedRecords)], {
@@ -443,7 +525,12 @@ export function SamsungHealthDashboardView({
                 <article key={type} className="rounded-2xl border border-white/10 bg-zinc-900/65 p-5">
                   <Icon className="h-4 w-4" style={{ color: metric.color }} />
                   <p className="mt-3 text-xs text-zinc-400">
-                    {metric.label} · {type === 'heart_rate' ? 'media' : 'total'}
+                    {metric.label} ·{' '}
+                    {type === 'sleep_hours'
+                      ? 'media diaria'
+                      : type === 'heart_rate'
+                        ? 'media'
+                        : 'total'}
                   </p>
                   <p className="mt-1 font-display text-2xl font-bold text-white">
                     {formatValue(metricTotals.get(type) ?? 0, type)}
@@ -451,68 +538,59 @@ export function SamsungHealthDashboardView({
                 </article>
               );
             })}
-            <article className="rounded-2xl border border-white/10 bg-zinc-900/65 p-5">
-              <BarChart3 className="h-4 w-4" style={{ color: platform.theme.primary }} />
-              <p className="mt-3 text-xs text-zinc-400">
-                Media diaria · {METRICS[selectedChartMetric].label.toLowerCase()}
-              </p>
-              <p className="mt-1 font-display text-2xl font-bold text-white">
-                {formatValue(averagePerDay, selectedChartMetric)}
-              </p>
-            </article>
           </section>
 
-          <div className="grid gap-6 lg:grid-cols-2">
-            <section className="rounded-3xl border border-white/10 bg-zinc-900/65 p-5 sm:p-6">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 className="font-display text-lg font-bold text-white">Tendencia mensual</h2>
-                  <p className="mt-1 text-xs text-zinc-400">
-                    Media por día con registros para la métrica elegida.
-                  </p>
-                </div>
-                <select
-                  aria-label="Métrica para el gráfico de tendencia"
-                  value={selectedChartMetric}
-                  onChange={(event) => setChartMetric(event.target.value as SamsungHealthMetricType)}
-                  className="rounded-lg border border-white/10 bg-[#11131c] px-3 py-2 text-xs text-white"
-                >
-                  {datasetMetrics.map((type) => {
-                    const metric = METRICS[type];
-                    return (
-                      <option key={type} value={type}>{metric.label}</option>
-                    );
-                  })}
-                </select>
-              </div>
-              <p className="mt-3 text-xs text-zinc-300">
-                Tendencia entre primer y último mes:{' '}
-                <span className={trend === null ? 'text-zinc-400' : trend >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
-                  {trend === null ? 'datos insuficientes' : `${trend >= 0 ? '+' : ''}${numberFormat.format(trend)}%`}
-                </span>
-              </p>
-              <div className="mt-4 h-72">
-                {dailyChart.length ? (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={dailyChart} margin={{ top: 8, right: 12, left: 0, bottom: 8 }}>
-                      <CartesianGrid stroke="#27272a" strokeDasharray="3 3" vertical={false} />
-                      <XAxis dataKey="month" tick={{ fill: '#a1a1aa', fontSize: 10 }} axisLine={false} tickLine={false} />
-                      <YAxis tick={{ fill: '#a1a1aa', fontSize: 10 }} axisLine={false} tickLine={false} />
-                      <Tooltip
-                        cursor={{ fill: 'rgba(255,255,255,0.04)' }}
-                        contentStyle={{ background: '#11131c', border: '1px solid #3f3f46', borderRadius: 12 }}
-                        formatter={(value) => [formatValue(Number(value), selectedChartMetric), 'Media diaria']}
-                      />
-                      <Bar dataKey="average" fill={METRICS[selectedChartMetric].color} radius={[5, 5, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                ) : (
-                  <div className="flex h-full items-center justify-center text-sm text-zinc-500">
-                    No hay registros para esta métrica en el periodo.
+          <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+            {metricCharts.map(({ type, data, averagePerPeriod, trend }) => {
+              const metric = METRICS[type];
+              const periodLabel = 'diaria';
+              return (
+                <section key={type} className="rounded-3xl border border-white/10 bg-zinc-900/65 p-5 sm:p-6">
+                  <div className="flex items-start gap-3">
+                    <BarChart3 className="mt-1 h-4 w-4 shrink-0" style={{ color: metric.color }} />
+                    <div>
+                      <h2 className="font-display text-lg font-bold text-white">{metric.label}</h2>
+                      <p className="mt-1 text-xs text-zinc-400">Media {periodLabel} por mes</p>
+                    </div>
                   </div>
-                )}
-              </div>
-            </section>
+                  <p className="mt-3 text-xs text-zinc-300">
+                    Media {periodLabel}:{' '}
+                    <span className="font-semibold text-white">
+                      {formatValue(averagePerPeriod, type)}
+                    </span>
+                    <span className="mx-2 text-zinc-600">·</span>
+                    Tendencia:{' '}
+                    <span className={trend === null ? 'text-zinc-400' : trend >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
+                      {trend === null ? 'datos insuficientes' : `${trend >= 0 ? '+' : ''}${numberFormat.format(trend)}%`}
+                    </span>
+                  </p>
+                  <div className="mt-4 h-64">
+                    {data.length ? (
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={data} margin={{ top: 8, right: 8, left: -16, bottom: 8 }}>
+                          <CartesianGrid stroke="#27272a" strokeDasharray="3 3" vertical={false} />
+                          <XAxis dataKey="month" tick={{ fill: '#a1a1aa', fontSize: 10 }} axisLine={false} tickLine={false} />
+                          <YAxis tick={{ fill: '#a1a1aa', fontSize: 10 }} axisLine={false} tickLine={false} />
+                          <Tooltip
+                            cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                            contentStyle={{ background: '#11131c', border: '1px solid #3f3f46', borderRadius: 12 }}
+                            formatter={(value) => [
+                              formatValue(Number(value), type),
+                              `Media ${periodLabel}`,
+                            ]}
+                          />
+                          <Bar dataKey="average" fill={metric.color} radius={[5, 5, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-sm text-zinc-500">
+                        No hay registros para esta métrica en el periodo.
+                      </div>
+                    )}
+                  </div>
+                </section>
+              );
+            })}
 
             <section className="rounded-3xl border border-white/10 bg-zinc-900/65 p-5 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -577,7 +655,9 @@ export function SamsungHealthDashboardView({
                   </ResponsiveContainer>
                 ) : (
                   <div className="flex h-full items-center justify-center text-center text-sm text-zinc-500">
-                    Se necesitan registros de sueño y pasos que coincidan en al menos un día para comparar.
+                    {sleepGranularity === 'week'
+                      ? 'La comparativa requiere registros diarios de sueño; esta exportación contiene registros semanales.'
+                      : 'Se necesitan registros de sueño y pasos que coincidan en al menos un día para comparar.'}
                   </div>
                 )}
               </div>
@@ -649,11 +729,13 @@ export function SamsungHealthDashboardView({
                 {sortedRecords.slice(0, visibleCount).map((record) => (
                   <tr key={record.id} className="text-zinc-300 hover:bg-white/[0.025]">
                     <td className="whitespace-nowrap px-5 py-3">
-                      {new Date(record.timestamp).toLocaleString('es-ES')}
+                      {record.type === 'sleep_hours' && sleepGranularity === 'week'
+                        ? formatWeekRange(record.dateKey)
+                        : new Date(record.timestamp).toLocaleString('es-ES')}
                     </td>
                     <td className="px-5 py-3">{METRICS[record.type].label}</td>
                     <td className="whitespace-nowrap px-5 py-3 font-semibold text-white">
-                      {formatValue(record.value, record.type)}
+                      {numberFormat.format(record.value)} {record.unit}
                     </td>
                     <td className="max-w-48 truncate px-5 py-3">{record.detail ?? '—'}</td>
                     <td className="max-w-56 truncate px-5 py-3 text-zinc-500">{record.sourceFile}</td>
