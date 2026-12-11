@@ -226,6 +226,7 @@ export function SamsungHealthDashboardView({
     [dateFilteredRecords],
   );
   const metricTotals = useMemo(() => {
+    const dailySleep = dailyValues(dateFilteredRecords, 'sleep_hours');
     const values = new Map<SamsungHealthMetricType, number[]>();
     for (const record of dateFilteredRecords) {
       const current = values.get(record.type) ?? [];
@@ -237,7 +238,9 @@ export function SamsungHealthDashboardView({
         type,
         type === 'heart_rate'
           ? samples.reduce((sum, value) => sum + value, 0) / samples.length
-          : samples.reduce((sum, value) => sum + value, 0),
+          : type === 'sleep_hours'
+            ? [...dailySleep.values()].reduce((sum, value) => sum + value, 0)
+            : samples.reduce((sum, value) => sum + value, 0),
       ]),
     );
   }, [dateFilteredRecords]);
