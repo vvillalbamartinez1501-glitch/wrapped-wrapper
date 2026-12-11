@@ -5,6 +5,7 @@ import { PlatformGrid } from './components/PlatformGrid';
 import { UploadModal } from './components/UploadModal';
 import { DashboardView } from './components/wrapped/DashboardView';
 import { StoriesPlayer } from './components/wrapped/StoriesPlayer';
+import { DiscordStoriesPlayer } from './components/discord/DiscordStoriesPlayer';
 import { PLATFORMS, PLATFORM_MAP } from './themes/platforms';
 import type { PlatformConfig, WrappedReport } from './types/platform';
 
@@ -20,8 +21,7 @@ export function App() {
     setSelectedPlatform(null);
     setActiveReport(report);
     setViewMode(
-      report.spotifyDataset || report.discordDataset || report.samsungHealthDataset
-      || report.googleDataset
+      report.spotifyDataset || report.samsungHealthDataset || report.googleDataset
         ? 'dashboard'
         : 'stories',
     );
@@ -58,6 +58,13 @@ export function App() {
               </p>
             </footer>
           </>
+        ) : viewMode === 'stories' && activeReport.discordDataset ? (
+          <DiscordStoriesPlayer
+            dataset={activeReport.discordDataset}
+            platform={activePlatformConfig}
+            onSwitchToDashboard={() => setViewMode('dashboard')}
+            onGoHome={handleGoHome}
+          />
         ) : viewMode === 'stories' ? (
           <StoriesPlayer
             report={activeReport}

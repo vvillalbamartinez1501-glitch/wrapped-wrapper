@@ -7,6 +7,14 @@ Selecciona Discord y sube el `package.zip` descargado desde los ajustes de
 privacidad de Discord. El análisis se realiza localmente en el navegador; no se
 envía el paquete a ningún servidor. También se aceptan JSON de mensajes sueltos.
 
+Al importar el ZIP, se presenta un recorrido anual de historias verticales
+9:16 con actividad de mensajes, reacciones, servidores y chats privados, además
+de una tarjeta resumen descargable como PNG. La exportación de Discord no
+incluye duración de llamadas, sesiones de juego ni percentiles comparativos;
+esas métricas se muestran como no disponibles en lugar de estimarse. Las cifras
+de emojis corresponden a reacciones registradas y las comunidades/chats se
+ordenan por mensajes del año más reciente presente en el historial.
+
 El panel permite filtrar por año y rango de fechas, explorar servidores y chats
 privados, buscar y ordenar mensajes, consultar actividad por mes/hora y exportar
 los resultados filtrados a CSV. Se muestra un inventario de los archivos del

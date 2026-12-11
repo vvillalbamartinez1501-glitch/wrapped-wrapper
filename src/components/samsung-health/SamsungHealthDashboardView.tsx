@@ -113,7 +113,9 @@ function dailyValues(
       date,
       type === 'heart_rate'
         ? values.reduce((sum, value) => sum + value, 0) / values.length
-        : values.reduce((sum, value) => sum + value, 0),
+        : type === 'sleep_hours'
+          ? Math.min(values.reduce((sum, value) => sum + value, 0), 24)
+          : values.reduce((sum, value) => sum + value, 0),
     ]),
   );
 }

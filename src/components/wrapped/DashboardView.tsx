@@ -85,6 +85,7 @@ export function DashboardView({
         platform={platform}
         onGoHome={onGoHome}
         onUploadAnother={onUploadAnother}
+        onReplayStories={onReplayStories}
       />
     );
   }

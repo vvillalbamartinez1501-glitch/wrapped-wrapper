@@ -10,6 +10,7 @@ import {
   Search,
   Server,
   ShieldCheck,
+  Sparkles,
   Star,
   Trophy,
   Users,
@@ -44,6 +45,7 @@ interface DiscordDashboardViewProps {
   platform: PlatformConfig;
   onGoHome: () => void;
   onUploadAnother: () => void;
+  onReplayStories: () => void;
 }
 
 const CHANNEL_LABELS: Record<DiscordChannelKind, string> = {
@@ -115,6 +117,7 @@ export function DiscordDashboardView({
   platform,
   onGoHome,
   onUploadAnother,
+  onReplayStories,
 }: DiscordDashboardViewProps) {
   const [activeTab, setActiveTab] = useState<DashboardTab>('overview');
   const [yearFilter, setYearFilter] = useState('all');
@@ -399,6 +402,14 @@ export function DiscordDashboardView({
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={onReplayStories}
+            className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-xs font-bold text-white transition hover:bg-white/10"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            Ver historias
+          </button>
           <button
             type="button"
             onClick={downloadHtmlSummary}

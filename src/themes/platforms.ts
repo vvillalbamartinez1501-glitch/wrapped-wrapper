@@ -86,9 +86,9 @@ export const PLATFORMS: PlatformConfig[] = [
   {
     id: 'discord',
     name: 'Discord',
-    subtitle: 'Mensajes, servidores y chats privados',
+    subtitle: 'Tu año en mensajes, comunidades y chats',
     description:
-      'Explora tus mensajes por fecha, tus servidores y chats más activos, y el contenido disponible en tu paquete de datos.',
+      'Recorre tus historias anuales, descubre comunidades y chats más activos y descarga una tarjeta resumen para compartir.',
     status: 'available',
     acceptedFilesLabel: 'Paquete de datos de Discord .zip o JSON de mensajes',
     acceptedExtensions: ['.zip', '.json'],
@@ -116,9 +116,9 @@ export const PLATFORMS: PlatformConfig[] = [
       },
     ],
     sampleHighlights: [
-      'Canales y servidores favoritos',
-      'Actividad por años, meses y horas',
-      'Canales, mensajes, adjuntos y reacciones',
+      'Historias verticales 9:16 y resumen PNG',
+      'Comunidades, emojis y chats más activos',
+      'Voz, juegos y percentiles: no incluidos',
     ],
   },
   {

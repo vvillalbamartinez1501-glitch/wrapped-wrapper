@@ -150,7 +150,8 @@ function durationInMinutes(row: CsvRow): number | undefined {
   const startTime = startValue ? parseTimestamp(startValue.value) : undefined;
   const endTime = endValue ? parseTimestamp(endValue.value) : undefined;
   if (startTime !== undefined && endTime !== undefined && endTime > startTime) {
-    return (endTime - startTime) / 60_000;
+    const minutes = (endTime - startTime) / 60_000;
+    return minutes <= 1_440 ? minutes : undefined;
   }
 
   const duration = findValue(row, [
@@ -174,12 +175,38 @@ function durationInMinutes(row: CsvRow): number | undefined {
   const key = normalizeKey(duration?.key ?? '');
   if (key.includes('hour')) return value * 60;
   if (key.includes('second')) return value / 60;
+  if (key.includes('nano')) return value / 60_000_000_000;
   if (key.includes('milli')) return value / 60_000;
   if (key.includes('min')) return value;
   if (value > 86_400) return value / 60_000;
   if (value > 1_440) return value / 60;
   if (key.includes('sleep')) return value;
   return value;
+}
+
+function isSleepStage(row: CsvRow): boolean {
+  const stage = findValue(row, [
+    'sleepstage',
+    'stage',
+    'sleepstagecode',
+    'stagecode',
+    'sleeptype',
+  ]);
+  if (!stage) return true;
+
+  const normalized = normalizeKey(stage.value);
+  const numericStage = numericValue(stage.value);
+  if (
+    normalized.includes('awake') ||
+    normalized.includes('wake') ||
+    normalized.includes('despierto') ||
+    normalized.includes('fueradecama') ||
+    numericStage === 40001 ||
+    numericStage === 1
+  ) {
+    return false;
+  }
+  return true;
 }
 
 function recordsFromRow(
@@ -217,9 +244,12 @@ function recordsFromRow(
     header.includes('actividad');
 
   if (sleepRow) {
-    const minutes = durationInMinutes(row);
-    if (minutes !== undefined && minutes > 0) {
-      records.push(makeRecord('sleep_hours', minutes / 60, timestamp, fileName, rowIndex));
+    if (isSleepStage(row)) {
+      const minutes = durationInMinutes(row);
+      if (minutes !== undefined && minutes > 0) {
+        const hours = Math.min(minutes / 60, 24);
+        records.push(makeRecord('sleep_hours', hours, timestamp, fileName, rowIndex));
+      }
     }
   }
 
